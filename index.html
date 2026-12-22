@@ -2107,7 +2107,8 @@ function TagCostingCalculator() {
 
   var suggestedLayout = useMemo(function() {
     if (!hasCalculated || !layoutCandidates || layoutCandidates.length === 0) return null;
-    var best = layoutCandidates[0];
+    // Compare against the highest-yield layout (index 0 is now the lowest-cost one).
+    var best = layoutCandidates.reduce(function(a, c) { return c.totalTagsPerSheet > a.totalTagsPerSheet ? c : a; }, layoutCandidates[0]);
     if (best.wastePct < 10) return null;
 
     try {
@@ -2138,6 +2139,21 @@ function TagCostingCalculator() {
     printMethod, colors, lamination, repeatDie, foil, foilL, foilW, emboss, embossL, embossW, orderQty, marginPct, marginMode, transport,
     feedOffsetL, feedOffsetW, feedHandL, feedHandW, overridePieces, manualPiecesPerSheet
   ]);
+
+  // Costing inputs for a single-tag job. Also passed to generateAllLayouts so every
+  // layout candidate is priced and ranked by real job cost.
+  function buildSingleCostParams(oIn, mIn) {
+    var qty = Number(orderQty) || 0;
+    var wastageExtra = Math.floor(qty / 5000) * 200;
+    return {
+      sheetRate: sheetRate, orderQty: qty, productionQty: qty + wastageExtra, printMethod: printMethod, colors: colors,
+      lamination: lamination, transport: transport, overridePieces: overridePieces,
+      manualPiecesPerSheet: manualPiecesPerSheet, effectiveMarginPct: effectiveMarginPct,
+      effectiveMarginMode: effectiveMarginMode, overlapIn: oIn, marginIn: mIn,
+      feedOffsetL: feedOffsetL, feedOffsetW: feedOffsetW, feedHandL: feedHandL, feedHandW: feedHandW, repeatDie: repeatDie,
+      foil: foil, foilL: foilL, foilW: foilW, emboss: emboss, embossL: embossL, embossW: embossW,
+    };
+  }
 
   function runCalculation(chosenIdx) {
     if (!isOwner && !selectedSheet) return { candidates: [], calcResult: null };
@@ -2175,10 +2191,12 @@ function TagCostingCalculator() {
         return { candidates: cands, calcResult: costObj };
       }
 
+      var singleCostParams = buildSingleCostParams(oIn, mIn);
       var cands = generateAllLayouts(
         Number(sheetL) || 0, Number(sheetW) || 0,
         Number(tagL) || 0, Number(tagW) || 0,
-        oIn, mIn, Number(orderQty) + Math.floor(Number(orderQty) / 5000) * 200 || 0, fOff, fHand
+        oIn, mIn, singleCostParams.productionQty, fOff, fHand,
+        singleCostParams
       );
 
       if (!cands || cands.length === 0) {
@@ -2188,21 +2206,12 @@ function TagCostingCalculator() {
       var idx = typeof chosenIdx === "number" && chosenIdx >= 0 && chosenIdx < cands.length ? chosenIdx : 0;
       var targetCandidate = cands[idx];
 
-      var wastageExtra = Math.floor(orderQty / 5000) * 200;
-      var productionQty = orderQty + wastageExtra;
       var layoutObj = Object.assign({}, targetCandidate, {
         autoPiecesPerSheet: targetCandidate.totalPieces,
         isRotated: targetCandidate.optimization ? targetCandidate.optimization.isTagRotated : false,
       });
 
-      var costObj = computeCosts(layoutObj, {
-        sheetRate: sheetRate, orderQty: orderQty, productionQty: productionQty, printMethod: printMethod, colors: colors,
-        lamination: lamination, transport: transport, overridePieces: overridePieces,
-        manualPiecesPerSheet: manualPiecesPerSheet, effectiveMarginPct: effectiveMarginPct,
-        effectiveMarginMode: effectiveMarginMode, overlapIn: oIn, marginIn: mIn,
-        feedOffsetL: feedOffsetL, feedOffsetW: feedOffsetW, feedHandL: feedHandL, feedHandW: feedHandW, repeatDie: repeatDie,
-        foil: foil, foilL: foilL, foilW: foilW, emboss: emboss, embossL: embossL, embossW: embossW,
-      });
+      var costObj = computeCosts(layoutObj, singleCostParams);
 
       return { candidates: cands, calcResult: costObj };
     } catch (e) {
@@ -2696,10 +2705,16 @@ function TagCostingCalculator() {
             setPreviewCandidate(null);
           }
         } else {
+          var previewCostParams = buildSingleCostParams(oIn, mIn);
+          if (!(previewCostParams.orderQty > 0)) {
+            previewCostParams.orderQty = 5000;
+            previewCostParams.productionQty = 5200;
+          }
           var cands = generateAllLayouts(
             Number(sheetL) || 0, Number(sheetW) || 0,
             Number(tagL) || 0, Number(tagW) || 0,
-            oIn, mIn, Number(orderQty) || 5000, fOff, fHand
+            oIn, mIn, previewCostParams.productionQty, fOff, fHand,
+            previewCostParams
           );
           if (cands && cands.length > 0) {
             setPreviewCandidates(cands);
@@ -2712,7 +2727,7 @@ function TagCostingCalculator() {
       } catch(e) {}
     }, 160);
     return function() { clearTimeout(timer); };
-  }, [layoutCandidates, isOwner, selectedSheet, sheetL, sheetW, jobMode, multiTags, tagL, tagW, cuttingOverlapMM, insideMarginMM, printMethod, feedOffsetL, feedOffsetW, feedHandL, feedHandW, removeSameTagBleed, orderQty, overridePieces, manualPiecesPerSheet]);
+  }, [layoutCandidates, isOwner, selectedSheet, sheetL, sheetW, jobMode, multiTags, tagL, tagW, cuttingOverlapMM, insideMarginMM, printMethod, feedOffsetL, feedOffsetW, feedHandL, feedHandW, removeSameTagBleed, orderQty, overridePieces, manualPiecesPerSheet, sheetRate, colors, lamination, transport, repeatDie, foil, foilL, foilW, emboss, embossL, embossW]);
 
   var displayCandidate = selectedC || previewCandidate;
 
@@ -3334,8 +3349,19 @@ function TagCostingCalculator() {
                           </span>
                           <span className="lo-alt-stat">
                             {c.wastePct.toFixed(1)}% <small>waste</small> • {c.production ? c.production.guillotineCuts : '?'} <small>cuts</small>
-                            {c.totalPiecesRun ? (" • " + c.totalPiecesRun.toLocaleString() + " pulls") : ""}
+                            {c.totalPiecesRun ? (" • " + c.totalPiecesRun.toLocaleString() + " pulls") : (c.jobCost ? (" • " + c.jobCost.totalPieces.toLocaleString() + " pulls") : "")}
                           </span>
+                          {isOwner && c.jobCost && (
+                            <span className="lo-alt-stat" style={{ color: "#fbbf24", fontWeight: 700 }}>
+                              {inr(c.jobCost.subtotal)} <small>job cost</small>
+                              {i > 0 && activeCandidates[0].jobCost ? (" (+" + inr(Math.max(0, c.jobCost.subtotal - activeCandidates[0].jobCost.subtotal)) + ")") : ""}
+                            </span>
+                          )}
+                          {c.pickLabels && c.pickLabels.length > 0 && (
+                            <span className="lo-alt-stat" style={{ color: "#a78bfa", fontWeight: 600, fontSize: 9 }}>
+                              {c.pickLabels.join(" • ")}
+                            </span>
+                          )}
                         </button>
                       );
                     })}
