@@ -442,6 +442,10 @@ function generateAllLayouts(sheetL, sheetW, tagL, tagW, overlapIn, marginIn, ord
 
             var rOff = Math.floor((stripBL - 2 * marginIn + 2 * overlapIn) / cL);
             if (rOff < 1) continue;
+            // The offcut is punched with the SAME die as the main strips (rMain x colsMain).
+            // It can use fewer rows of that die, never more. An offcut needing more rows
+            // would need a second, bigger die; that layout is covered by a larger rMain anyway.
+            if (rOff > rMain) continue;
             var offTags = rOff * colsMain;
 
             var totalTags = (mMain * mainTags + offTags) * n;
@@ -770,6 +774,9 @@ function generateAllLayouts(sheetL, sheetW, tagL, tagW, overlapIn, marginIn, ord
     if (aCuts !== bCuts) return aCuts - bCuts;
     return b._score.total - a._score.total;
   });
+
+  // Full candidate list from the last run, for regression tests and debugging.
+  generateAllLayouts.lastAllCandidates = deduped;
 
   var top5 = pickDiverseCandidates(deduped, 5, isCostRanked);
 

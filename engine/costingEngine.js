@@ -75,6 +75,9 @@ function computeCosts(layout, params) {
     for (var i = 0; i < r.strips.length; i++) {
       var st = r.strips[i];
       laminationAreaSqIn += (st.L * st.W * st.count * sheetsNeeded);
+      // Die tier follows the die, which is built for the main strips.
+      // Offcut strips are punched with that same die, so they don't set its size.
+      if (st.isOffcut) continue;
       if (st.L > maxPieceL) maxPieceL = st.L;
       if (st.W > maxPieceW) maxPieceW = st.W;
     }
