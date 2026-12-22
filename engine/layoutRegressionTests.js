@@ -240,6 +240,39 @@ function runLayoutTests() {
     });
   });
 
+  // Mixed offcut layouts: the offcut is punched with the main strip's die, so it may
+  // never need more cavities (rows x cols) than the main strip holds.
+  if (typeof generateAllLayouts === "function") {
+    var mixedErrors = [];
+    var mixedChecked = 0;
+    var ov = 2 / 25.4, mg = 4 / 25.4;
+    for (var tl = 1; tl <= 5; tl += 0.25) {
+      for (var tw = tl; tw <= 7; tw += 0.5) {
+        var top = generateAllLayouts(25, 36, tl, tw, ov, mg, 10000, [0, 0], [14, 20]);
+        var cands = generateAllLayouts.lastAllCandidates || top;
+        cands.forEach(function(c) {
+          if (!c.isMixed || !c.strips) return;
+          mixedChecked++;
+          var main = c.strips.filter(function(s) { return !s.isOffcut; })[0];
+          c.strips.forEach(function(s) {
+            if (!s.isOffcut || !main) return;
+            var fits = (s.rows <= main.rows && s.cols <= main.cols);
+            if (!fits && mixedErrors.length < 5) {
+              mixedErrors.push(tl + "x" + tw + ": offcut " + s.rows + "x" + s.cols + " > die " + main.rows + "x" + main.cols);
+            }
+          });
+        });
+      }
+    }
+    if (mixedErrors.length === 0) { passed++; } else { failed++; }
+    results.push({
+      "#": results.length + 1,
+      "Test": "Mixed offcut fits the main die (" + mixedChecked + " mixed layouts checked)",
+      "Status": mixedErrors.length === 0 ? "PASS" : "FAIL",
+      "Errors": mixedErrors.length === 0 ? "-" : mixedErrors.join("; "),
+    });
+  }
+
   console.log("%c=== Layout Regression Tests ===", "font-size:14px;font-weight:bold");
   console.log("%c" + passed + " passed, " + failed + " failed out of " + (passed + failed),
     failed === 0 ? "color:green;font-weight:bold" : "color:red;font-weight:bold");
