@@ -1555,6 +1555,21 @@ window.storage = {
 
 var SESSION_KEY = "tagx-session";
 
+// TESTING ONLY: skip the login screen and open the app as the owner.
+// Set to false to bring the login screen back before going live.
+var TESTING_SKIP_LOGIN = true;
+var TESTING_SESSION = { username: "owner", role: "OWNER", name: "Owner (testing)", margin: 0 };
+if (TESTING_SKIP_LOGIN) {
+  try {
+    var __storedSession = JSON.parse(localStorage.getItem(SESSION_KEY) || "null");
+    if (!__storedSession || !__storedSession.username || !__storedSession.role) {
+      localStorage.setItem(SESSION_KEY, JSON.stringify(TESTING_SESSION));
+    }
+  } catch (e) {
+    try { localStorage.setItem(SESSION_KEY, JSON.stringify(TESTING_SESSION)); } catch (e2) {}
+  }
+}
+
 function Icon(props) {
   return (
     <svg width={props.size || 18} height={props.size || 18} viewBox="0 0 24 24" fill="none"
@@ -2091,7 +2106,14 @@ function TagCostingCalculator() {
       setLoginLoading(false);
     }
   }
-  function handleLogout() { localStorage.removeItem(SESSION_KEY); setSession(null); setLoginUsername(""); setLoginPassword(""); setLoginError(""); setAppPhase("login"); }
+  function handleLogout() {
+    if (TESTING_SKIP_LOGIN) {
+      // Testing mode: no login screen, fall back to the owner test session.
+      try { localStorage.setItem(SESSION_KEY, JSON.stringify(TESTING_SESSION)); } catch (e) {}
+      setSession(TESTING_SESSION); setAppPhase("dashboard");
+      return;
+    }
+    localStorage.removeItem(SESSION_KEY); setSession(null); setLoginUsername(""); setLoginPassword(""); setLoginError(""); setAppPhase("login"); }
 
   var effectiveMarginPct = isOwner ? marginPct : (session && session.margin != null ? session.margin : 0);
   var effectiveMarginMode = isOwner ? marginMode : "markup";
