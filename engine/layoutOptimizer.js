@@ -725,6 +725,8 @@ function generateAllLayouts(sheetL, sheetW, tagL, tagW, overlapIn, marginIn, ord
     deduped.push(c);
   }
 
+  deduped = collapseMirrorCandidates(deduped);
+
   scoreCandidates(deduped);
   if (typeof analyzeProduction === 'function') {
     try {
@@ -735,8 +737,19 @@ function generateAllLayouts(sheetL, sheetW, tagL, tagW, overlapIn, marginIn, ord
       console.error("ANALYZE PRODUCTION ERROR:", e);
     }
   }
+
+  // Optional 10th argument: costing params (same object the app passes to computeCosts).
+  // When given, every candidate is priced and the job is ranked by real job cost.
+  var costParams = arguments.length > 9 ? arguments[9] : null;
+  var isCostRanked = attachJobCosts(deduped, costParams);
+
   deduped.sort(function(a, b) {
+    if (isCostRanked) {
+      var ca = Math.round(a.jobCost.subtotal), cb = Math.round(b.jobCost.subtotal);
+      if (ca !== cb) return ca - cb;
+    }
     if (a.totalTagsPerSheet !== b.totalTagsPerSheet) return b.totalTagsPerSheet - a.totalTagsPerSheet;
+    if (isCostRanked && a.jobCost.totalPieces !== b.jobCost.totalPieces) return a.jobCost.totalPieces - b.jobCost.totalPieces;
     if (a.production && b.production) {
       if (Math.abs(a.production.productionScore - b.production.productionScore) > 3) {
         return b.production.productionScore - a.production.productionScore;
@@ -758,7 +771,7 @@ function generateAllLayouts(sheetL, sheetW, tagL, tagW, overlapIn, marginIn, ord
     return b._score.total - a._score.total;
   });
 
-  var top5 = deduped.slice(0, 5);
+  var top5 = pickDiverseCandidates(deduped, 5, isCostRanked);
 
   assignReasons(top5, orderQty);
 
@@ -820,15 +833,197 @@ function scoreCandidates(candidates) {
   }
 }
 
+// ---------------------------------------------------------------------------
+// Mirror collapsing
+// ---------------------------------------------------------------------------
+// Two candidates are physically the same job when they cut the same pieces and
+// put the same set of tag blocks on each piece; only the block order differs
+// (e.g. "1x5H top + 4x3V btm" vs "4x3V top + 1x5H btm"). Keep the first one.
+function layoutSignature(c) {
+  var parts = [c.n, c.m, c.totalPieces, c.totalTagsPerSheet];
+  if (c.isMixed && c.strips) {
+    var strips = c.strips.map(function(s) {
+      var a = Math.min(s.L, s.W).toFixed(2), b = Math.max(s.L, s.W).toFixed(2);
+      return a + 'x' + b + ':' + Math.min(s.rows, s.cols) + 'x' + Math.max(s.rows, s.cols) + '*' + s.count;
+    }).sort();
+    parts.push('mixed', strips.join(','));
+  } else {
+    parts.push(c.pieceL.toFixed(3), c.pieceW.toFixed(3));
+    var blocks = (c.blocks && c.blocks.length) ? c.blocks : [{ rows: c.tagsRows, cols: c.tagsCols, isRotated: !!(c.optimization && c.optimization.isTagRotated) }];
+    parts.push(blocks.map(function(b) {
+      return (b.isRotated ? 'R' : 'N') + b.rows + 'x' + b.cols;
+    }).sort().join('+'));
+  }
+  return parts.join('|');
+}
+
+function collapseMirrorCandidates(list) {
+  var seen = {};
+  var out = [];
+  for (var i = 0; i < list.length; i++) {
+    var sig = layoutSignature(list[i]);
+    if (seen[sig]) continue;
+    seen[sig] = true;
+    out.push(list[i]);
+  }
+  return out;
+}
+
+// ---------------------------------------------------------------------------
+// Job cost per candidate
+// ---------------------------------------------------------------------------
+function attachJobCosts(list, costParams) {
+  if (!costParams || typeof computeCosts !== 'function') return false;
+  try {
+    for (var i = 0; i < list.length; i++) {
+      var c = list[i];
+      var layoutObj = Object.assign({}, c, {
+        autoPiecesPerSheet: c.totalPieces,
+        isRotated: c.optimization ? c.optimization.isTagRotated : false,
+      });
+      var r = computeCosts(layoutObj, costParams);
+      if (!r || !isFinite(r.subtotal)) return false;
+      c.jobCost = {
+        subtotal: r.subtotal,
+        costPerTag: r.costPerTag,
+        sheetsNeeded: r.sheetsNeeded,
+        totalPieces: r.totalPieces,          // machine pulls / impressions
+        materialCost: r.materialCost,
+        printingCost: r.printingCost,
+        laminationCost: r.laminationCost,
+        dieTotalCost: r.dieTotalCost,
+        dieMakingCost: r.dieMakingCost,
+        dieTier: r.tier ? r.tier.tier : null,
+        dieTierLabel: r.tier ? r.tier.label : '',
+      };
+    }
+    return true;
+  } catch (e) {
+    console.error('JOB COST RANKING ERROR:', e);
+    for (var j = 0; j < list.length; j++) delete list[j].jobCost;
+    return false;
+  }
+}
+
+function candidatePulls(c) {
+  if (c.jobCost) return c.jobCost.totalPieces;
+  return (c.sheetsNeeded || 0) * (c.totalPieces || 0);
+}
+
+function candidateDieCost(c) {
+  if (c.jobCost) return c.jobCost.dieTotalCost;
+  if (typeof pieceTier !== 'function') return 0;
+  var L = c.pieceL, W = c.pieceW;
+  if (c.isMixed && c.strips) {
+    for (var i = 0; i < c.strips.length; i++) {
+      L = Math.max(L, c.strips[i].L); W = Math.max(W, c.strips[i].W);
+    }
+  }
+  return pieceTier(L, W).dieCost;
+}
+
+function isSimpleLayout(c) {
+  if (c.isHybrid || c.isMixed) return false;
+  var o = c.optimization || {};
+  return !(o.rotAdditions > 0 || o.cornerCount > 0);
+}
+
+// ---------------------------------------------------------------------------
+// Diverse shortlist
+// ---------------------------------------------------------------------------
+// Input must already be sorted best-first. Returns up to `limit` candidates:
+//   - #1 is always the top of the sort (lowest job cost when cost-ranked)
+//   - then the best option for each other goal, if it is a different layout
+//   - remaining slots are filled in sort order, skipping layouts that are
+//     practically identical (same pieces, tags/piece, tags/sheet and cost)
+// Each returned candidate carries `pickLabels` describing why it is listed.
+function pickDiverseCandidates(sorted, limit, isCostRanked) {
+  if (!sorted || sorted.length === 0) return [];
+  for (var i = 0; i < sorted.length; i++) sorted[i].pickLabels = [];
+
+  // Best candidate for one goal. Returns null when every candidate ties on that
+  // metric, since the label would not tell the user anything.
+  function bestBy(valueFn, preferHigh, filterFn) {
+    var best = null, bestVal = null, allEqual = true, firstVal = null;
+    for (var k = 0; k < sorted.length; k++) {
+      var c = sorted[k];
+      var v = valueFn(c);
+      if (firstVal === null) firstVal = v; else if (Math.abs(v - firstVal) > 0.5) allEqual = false;
+      if (filterFn && !filterFn(c)) continue;
+      if (best === null || (preferHigh ? v > bestVal : v < bestVal)) { best = c; bestVal = v; }
+    }
+    return (allEqual && !filterFn) ? null : best;
+  }
+
+  function costOf(c) { return c.jobCost ? c.jobCost.subtotal : 0; }
+
+  // X is dominated by Y when Y is no worse on cost, tags/sheet, pulls, die cost
+  // and setup simplicity. Dominated layouts are never worth showing as fillers.
+  function dominates(y, x) {
+    return costOf(y) <= costOf(x) + 0.5 &&
+      y.totalTagsPerSheet >= x.totalTagsPerSheet &&
+      candidatePulls(y) <= candidatePulls(x) &&
+      candidateDieCost(y) <= candidateDieCost(x) &&
+      (isSimpleLayout(y) || !isSimpleLayout(x));
+  }
+
+  var goals = [
+    { label: isCostRanked ? 'Lowest job cost' : 'Most tags / sheet', pick: sorted[0] },
+    { label: 'Most tags / sheet', pick: bestBy(function(c) { return c.totalTagsPerSheet; }, true) },
+    { label: 'Fewest pulls', pick: bestBy(candidatePulls, false) },
+    { label: 'Lowest die cost', pick: bestBy(candidateDieCost, false) },
+    { label: 'Simplest setup', pick: bestBy(function(c) { return c.totalPieces; }, false, isSimpleLayout) },
+  ];
+
+  var chosen = [];
+  function practicalKey(c) {
+    return [c.totalPieces, c.tagsPerPieceNominal, c.totalTagsPerSheet,
+            c.jobCost ? Math.round(c.jobCost.subtotal) : '', c.isMixed ? 'M' : (c.isHybrid ? 'H' : 'U')].join('|');
+  }
+  var chosenKeys = {};
+
+  goals.forEach(function(g) {
+    if (!g.pick) return;
+    if (g.pick.pickLabels.indexOf(g.label) === -1) g.pick.pickLabels.push(g.label);
+    if (chosen.indexOf(g.pick) === -1 && chosen.length < limit) {
+      chosen.push(g.pick);
+      chosenKeys[practicalKey(g.pick)] = true;
+    }
+  });
+
+  for (var j = 0; j < sorted.length && chosen.length < limit; j++) {
+    var c = sorted[j];
+    if (chosen.indexOf(c) !== -1) continue;
+    var key = practicalKey(c);
+    if (chosenKeys[key]) continue;
+    var isDominated = false;
+    for (var d = 0; d < chosen.length; d++) {
+      if (dominates(chosen[d], c)) { isDominated = true; break; }
+    }
+    if (isDominated) continue;
+    chosenKeys[key] = true;
+    chosen.push(c);
+  }
+
+  // Present in ranking order so index 0 stays the overall best.
+  chosen.sort(function(a, b) { return sorted.indexOf(a) - sorted.indexOf(b); });
+  return chosen;
+}
+
 function assignReasons(candidates, orderQty) {
   if (candidates.length === 0) return;
+  var baseCost = candidates[0].jobCost ? candidates[0].jobCost.subtotal : null;
   for (var i = 0; i < candidates.length; i++) {
     var c = candidates[i];
-    if (c.production && c.production.whySelected) {
-      c.reasons = c.production.whySelected;
-    } else {
-      c.reasons = ['Best overall'];
+    var reasons = (c.pickLabels || []).slice();
+    if (baseCost !== null && c.jobCost && i > 0) {
+      var diff = Math.round(c.jobCost.subtotal - baseCost);
+      if (diff > 0) reasons.push('\u20B9' + diff.toLocaleString('en-IN') + ' more than lowest-cost option');
     }
+    if (c.production && c.production.whySelected) {
+      reasons = reasons.concat(c.production.whySelected);
+    }
+    c.reasons = reasons.length ? reasons : ['Best overall'];
   }
 }
 
