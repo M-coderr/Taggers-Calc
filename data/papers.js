@@ -1,5 +1,4 @@
 var DEFAULT_CONFIG = {
-  ownerPin: "1234",
   transport: 800,
   cuttingOverlapMM: 2,
   insideMarginMM: 4,

@@ -1,4 +1,43 @@
 try { console.log("[LAYOUT-OPT] v2 loaded"); } catch(e) {}
+
+// ---------------------------------------------------------------------------
+// Smart common cut
+// ---------------------------------------------------------------------------
+// Normally every pair of neighbouring tags has a 2 x overlap gap between them.
+// When the space is just short of one more row/column, we remove the gap between
+// some identical tags (they share a cut line) - only as many gaps as needed.
+//   usable  : usable length along this axis (inches)
+//   tag     : tag size along this axis (inches, without overlap)
+//   overlap : overlap per side (inches)
+// Returns { count, base, removed }: tags that fit, tags without smart cut, gaps removed.
+function smartCutAxis(usable, tag, overlap) {
+  if (!(usable > 0) || !(tag > 0)) return { count: 0, base: 0, removed: 0 };
+  var o = overlap > 0 ? overlap : 0;
+  var base = Math.floor((usable + 2 * o) / (tag + 2 * o) + 1e-9);
+  if (o <= 0) return { count: base, base: base, removed: 0 };
+  var maxCount = Math.floor(usable / tag + 1e-9);
+  if (maxCount <= base) return { count: base, base: base, removed: 0 };
+  var gapsKept = Math.floor((usable - maxCount * tag) / (2 * o) + 1e-9);
+  gapsKept = Math.max(0, Math.min(maxCount - 1, gapsKept));
+  return { count: maxCount, base: base, removed: (maxCount - 1) - gapsKept };
+}
+
+// Which gaps are removed: pair neighbours first (gaps 0, 2, 4 ...), then the rest (1, 3, 5 ...).
+function smartGapIsRemoved(gapIndex, count, removed) {
+  if (!(removed > 0)) return false;
+  var evenGaps = Math.ceil((count - 1) / 2); // gaps 0, 2, 4, ...
+  if (gapIndex % 2 === 0) return (gapIndex / 2) < Math.min(removed, evenGaps);
+  return ((gapIndex - 1) / 2) < (removed - evenGaps);
+}
+
+// Offset of tag i from the first tag's edge along one axis (inches).
+function smartTagOffset(i, tag, overlap, count, removed) {
+  var gaps = 0;
+  for (var g = 0; g < i; g++) {
+    if (!smartGapIsRemoved(g, count, removed)) gaps++;
+  }
+  return i * tag + gaps * 2 * (overlap > 0 ? overlap : 0);
+}
 function generateAllLayouts(sheetL, sheetW, tagL, tagW, overlapIn, marginIn, orderQty, feedOffset, feedHand) {
   if (!sheetL || !sheetW || !tagL || !tagW || sheetL <= 0 || sheetW <= 0 || tagL <= 0 || tagW <= 0) {
     return [];
@@ -66,12 +105,16 @@ function generateAllLayouts(sheetL, sheetW, tagL, tagW, overlapIn, marginIn, ord
     var uDims = getUsablePiece(pieceL, pieceW);
     var usableL = uDims.usableL;
     var usableW = uDims.usableW;
-    var rows = cutL > 0 ? Math.floor((usableL + 2 * overlapIn) / cutL) : 0;
-    var cols = cutW > 0 ? Math.floor((usableW + 2 * overlapIn) / cutW) : 0;
+    // Smart common cut: remove a few gaps between tags when that fits another row/column.
+    var smL = smartCutAxis(usableL, cutL - 2 * overlapIn, overlapIn);
+    var smW = smartCutAxis(usableW, cutW - 2 * overlapIn, overlapIn);
+    var rows = cutL > 0 ? smL.count : 0;
+    var cols = cutW > 0 ? smW.count : 0;
+    var gapsRemovedL = smL.removed, gapsRemovedW = smW.removed;
     var usableL_eff = usableL + 2 * overlapIn;
     var usableW_eff = usableW + 2 * overlapIn;
-    var leftoverL = usableL_eff - rows * cutL;
-    var leftoverW = usableW_eff - cols * cutW;
+    var leftoverL = usableL_eff - rows * cutL + gapsRemovedL * 2 * overlapIn;
+    var leftoverW = usableW_eff - cols * cutW + gapsRemovedW * 2 * overlapIn;
     var reclaimed = 0, rotAdditions = 0, rotColCount = 0, rotRowCount = 0;
     var addedRows = 0, addedCols = 0;
     if (isHandFeed) {
@@ -81,7 +124,7 @@ function generateAllLayouts(sheetL, sheetW, tagL, tagW, overlapIn, marginIn, ord
         rotAdditions += rotColCount;
       }
       if (leftoverW >= cutL) {
-        var availH = rotColCount > 0 ? rows * cutL : usableL_eff;
+        var availH = rotColCount > 0 ? (rows * cutL - gapsRemovedL * 2 * overlapIn) : usableL_eff;
         if (availH >= cutW) {
           rotRowCount = Math.floor(availH / cutW);
           reclaimed += rotRowCount;
@@ -90,7 +133,7 @@ function generateAllLayouts(sheetL, sheetW, tagL, tagW, overlapIn, marginIn, ord
       }
     }
     try { console.log('[RECLAIM-STRIP] ' + (isHandFeed ? 'HAND' : 'OFFSET') + ' piece ' + lpFmt(pieceL) + 'x' + lpFmt(pieceW) + ' cut ' + lpFmt(cutL) + 'x' + lpFmt(cutW) + ' rows=' + rows + ' cols=' + cols + ' usabEff ' + lpFmt(usableL_eff) + 'x' + lpFmt(usableW_eff) + ' leftover ' + lpFmt(leftoverL) + 'x' + lpFmt(leftoverW) + ' reclaimed=' + reclaimed + (reclaimed > 0 ? ' btmCols=' + rotColCount + ' rgtRows=' + rotRowCount : '')); } catch(e) {}
-    return { rows: rows, cols: cols, total: rows * cols, reclaimed: reclaimed, addedRows: addedRows, addedCols: addedCols, rotAdditions: rotAdditions, rotColCount: rotColCount, rotRowCount: rotRowCount, leftoverL: leftoverL, leftoverW: leftoverW };
+    return { rows: rows, cols: cols, total: rows * cols, reclaimed: reclaimed, addedRows: addedRows, addedCols: addedCols, rotAdditions: rotAdditions, rotColCount: rotColCount, rotRowCount: rotRowCount, leftoverL: leftoverL, leftoverW: leftoverW, gapsRemovedL: gapsRemovedL, gapsRemovedW: gapsRemovedW, baseRows: smL.base, baseCols: smW.base };
   }
 
   function evalCornerFitReclaim(pieceL, pieceW, cutL, cutW) {
@@ -197,8 +240,9 @@ function generateAllLayouts(sheetL, sheetW, tagL, tagW, overlapIn, marginIn, ord
           var usableW = uDims.usableW;
           var effMarginL = uDims.mSideL;
           var effMarginW = uDims.mSideW;
-          var gridL = evResult.rows > 0 ? evResult.rows * ori.cutL - 2 * overlapIn : 0;
-          var gridW = evResult.cols > 0 ? evResult.cols * ori.cutW - 2 * overlapIn : 0;
+          var gRemL = evResult.gapsRemovedL || 0, gRemW = evResult.gapsRemovedW || 0;
+          var gridL = evResult.rows > 0 ? evResult.rows * ori.cutL - 2 * overlapIn - gRemL * 2 * overlapIn : 0;
+          var gridW = evResult.cols > 0 ? evResult.cols * ori.cutW - 2 * overlapIn - gRemW * 2 * overlapIn : 0;
 
           var isCornerFit = strategy === 'corner-fit';
           // Corner-fit: reclaim a single tag in the bottom-right pocket; extends BOTH L and W
@@ -309,7 +353,9 @@ function generateAllLayouts(sheetL, sheetW, tagL, tagW, overlapIn, marginIn, ord
             isRotated: ori.label === 'rotated',
             xOffset: 0,
             yOffset: 0,
-            count: evResult.rows * evResult.cols
+            count: evResult.rows * evResult.cols,
+            gapsRemovedL: gRemL,
+            gapsRemovedW: gRemW
           };
           var candBlocks = [mainBlock];
           if (outRotColCount > 0) {
@@ -323,7 +369,7 @@ function generateAllLayouts(sheetL, sheetW, tagL, tagW, overlapIn, marginIn, ord
               cutW: ori.cutL,
               isRotated: ori.label !== 'rotated',
               xOffset: 0,
-              yOffset: evResult.rows * ori.cutL,
+              yOffset: evResult.rows * ori.cutL - gRemL * 2 * overlapIn,
               count: outRotColCount,
               isReclaim: true
             });
@@ -338,7 +384,7 @@ function generateAllLayouts(sheetL, sheetW, tagL, tagW, overlapIn, marginIn, ord
               cutL: ori.cutW,
               cutW: ori.cutL,
               isRotated: ori.label !== 'rotated',
-              xOffset: evResult.cols * ori.cutW,
+              xOffset: evResult.cols * ori.cutW - gRemW * 2 * overlapIn,
               yOffset: 0,
               count: outRotRowCount,
               isReclaim: true
@@ -378,6 +424,13 @@ function generateAllLayouts(sheetL, sheetW, tagL, tagW, overlapIn, marginIn, ord
               isTagRotated: ori.label === 'rotated',
               reclaimedTags: validatedReclaimed,
               reclaimStrategy: finalStrategy,
+              // Smart common cut: gaps removed between identical tags along the piece's L / W,
+              // and how many tags per piece that added over the normal-gap grid.
+              smartCut: (gRemL > 0 || gRemW > 0) ? {
+                gapsRemovedL: gRemL, gapsRemovedW: gRemW,
+                baseRows: evResult.baseRows, baseCols: evResult.baseCols,
+                extraTags: tagsPerPiece - (evResult.baseRows * evResult.baseCols)
+              } : null,
             },
           });
         }
@@ -712,6 +765,11 @@ function generateAllLayouts(sheetL, sheetW, tagL, tagW, overlapIn, marginIn, ord
               balanceScore: 100, hasExtra: ev.reclaimed > 0,
               isTagRotated: false,
               reclaimedTags: ev.reclaimed,
+              smartCut: (ev.gapsRemovedL > 0 || ev.gapsRemovedW > 0) ? {
+                gapsRemovedL: ev.gapsRemovedL, gapsRemovedW: ev.gapsRemovedW,
+                baseRows: ev.baseRows, baseCols: ev.baseCols,
+                extraTags: ev.total - ev.baseRows * ev.baseCols
+              } : null,
             },
           });
         }

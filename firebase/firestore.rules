@@ -1,0 +1,76 @@
+rules_version = '2';
+
+// Who can read and change what. Publish this in Firebase console > Firestore > Rules.
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() { return request.auth != null; }
+    function mePath() { return /databases/$(database)/documents/users/$(request.auth.uid); }
+    function active() { return signedIn() && exists(mePath()); }
+    function me() { return get(mePath()).data; }
+    function isOwner() { return active() && me().role == 'OWNER'; }
+
+    // Setup has run once the first owner exists. It can never be undone from the app.
+    function setupPath() { return /databases/$(database)/documents/meta/setup; }
+    function firstOwner() {
+      return signedIn() && !exists(setupPath()) && existsAfter(setupPath())
+        && getAfter(mePath()).data.role == 'OWNER';
+    }
+
+    function validUser(d) {
+      return d.keys().hasOnly(['username', 'name', 'role', 'margin', 'agentId', 'order'])
+        && d.username is string && d.username.size() > 0 && d.username.size() <= 60
+        && d.name is string && d.name.size() > 0 && d.name.size() <= 80
+        && d.role in ['OWNER', 'AGENT']
+        && d.margin is number && d.agentId is string;
+    }
+
+    match /meta/setup {
+      allow get: if true;
+      allow create: if firstOwner();
+    }
+
+    match /users/{uid} {
+      allow get: if signedIn() && (request.auth.uid == uid || isOwner());
+      allow list: if isOwner();
+      allow create: if validUser(request.resource.data)
+        && (isOwner() || (uid == request.auth.uid && firstOwner()));
+      // An owner cannot lock themselves out.
+      allow update: if isOwner() && validUser(request.resource.data)
+        && (uid != request.auth.uid || request.resource.data.role == 'OWNER');
+      allow delete: if isOwner() && uid != request.auth.uid;
+    }
+
+    // Turns a typed username into its login address. One name at a time, never the list.
+    match /logins/{name} {
+      allow get: if true;
+      allow list: if isOwner();
+      allow create: if isOwner() || (firstOwner() && request.resource.data.uid == request.auth.uid);
+      allow update, delete: if isOwner();
+    }
+
+    match /config/settings {
+      allow get: if active();
+      allow write: if isOwner();
+    }
+
+    match /sheets/{id} {
+      allow read: if active();
+      allow create, update: if isOwner()
+        && request.resource.data.number is string
+        && request.resource.data.l is number
+        && request.resource.data.w is number
+        && request.resource.data.rate is number;
+      allow delete: if isOwner();
+    }
+
+    match /quotes/{id} {
+      allow read: if isOwner() || (active() && resource.data.agentId == me().agentId);
+      allow create: if active()
+        && request.resource.data.agentId == me().agentId
+        && request.resource.data.username == me().username
+        && request.resource.data.userRole == me().role
+        && request.resource.data.size() < 30;
+      allow delete: if isOwner();
+    }
+  }
+}

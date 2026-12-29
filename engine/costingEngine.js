@@ -112,12 +112,23 @@ function computeCosts(layout, params) {
   var dieSlabs = computeSlabs(totalPieces);
   var dieRunningCost = totalPieces > 0 ? tier.runRate * dieSlabs : 0;
   var dieMakingCost = (totalPieces > 0 && !repeatDie) ? tier.dieCost : 0;
+
+  // Flash cut: no die at all. Instead a flat charge per started 1000 sheets.
+  var flashCut = !!params.flashCut;
+  var flashCutSlabs = 0, flashCutCost = 0;
+  if (flashCut) {
+    dieRunningCost = 0;
+    dieMakingCost = 0;
+    var flashRate = (typeof PROCESS_RATES !== 'undefined' && PROCESS_RATES.flashCut) ? PROCESS_RATES.flashCut.perThousandSheets : 500;
+    flashCutSlabs = sheetsNeeded > 0 ? Math.ceil(sheetsNeeded / 1000) : 0;
+    flashCutCost = flashCutSlabs * flashRate;
+  }
   var dieTotalCost = dieMakingCost + dieRunningCost;
 
   var transportCost = totalPieces > 0 ? transport : 0;
 
-  var tagSubtotal = materialCost + printingCost + laminationCost + dieTotalCost + transportCost + foilBlockCost + embossBlockCost;
-  var subtotal = materialCost + printingCost + laminationCost + dieTotalCost + transportCost + foilCost + embossCost;
+  var tagSubtotal = materialCost + printingCost + laminationCost + dieTotalCost + flashCutCost + transportCost + foilBlockCost + embossBlockCost;
+  var subtotal = materialCost + printingCost + laminationCost + dieTotalCost + flashCutCost + transportCost + foilCost + embossCost;
 
   var tagSellingPrice, sellingPrice;
 
@@ -192,6 +203,7 @@ function computeCosts(layout, params) {
     tier: tier, dieSlabs: dieSlabs,
     dieRunningCost: dieRunningCost, dieMakingCost: dieMakingCost,
     dieTotalCost: dieTotalCost,
+    flashCut: flashCut, flashCutSlabs: flashCutSlabs, flashCutCost: flashCutCost,
     transportCost: transportCost,
     // 1st Cost (Actual Cost):
     rawCostPerTag: rawCostPerTag, rawSubtotal: rawSubtotal, costPerTag: rawCostPerTag, subtotal: rawSubtotal,

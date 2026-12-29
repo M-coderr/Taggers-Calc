@@ -187,12 +187,14 @@ function generateMultiTagLayouts(sheetL, sheetW, tagsList, overlapIn, marginIn, 
   if (!tagsList || !Array.isArray(tagsList) || tagsList.length === 0) return [];
 
   var removeSameTagBleed = false;
+  var costParams = null;
   var overridePieces = false;
   var manualPiecesPerSheet = 0;
   if (typeof options === "boolean") {
     removeSameTagBleed = options;
   } else if (options && typeof options === "object") {
     if (typeof options.removeSameTagBleed === "boolean") removeSameTagBleed = options.removeSameTagBleed;
+    if (options.costParams && typeof options.costParams === "object") costParams = options.costParams;
     if (options.overridePieces) {
       overridePieces = true;
       manualPiecesPerSheet = Number(options.manualPiecesPerSheet) || 0;
@@ -296,6 +298,11 @@ function generateMultiTagLayouts(sheetL, sheetW, tagsList, overlapIn, marginIn, 
 
     multipliers.forEach(function(M) {
       var totalSlotsThisM = baseSlotsSum * M;
+      // The fixed-shape search multiplies every block shape of every tag together.
+      // Past a few thousand mixes it gets very slow; the strip packer covers those jobs.
+      var comboCount = 1;
+      activeTags.forEach(function(t) { comboCount *= 2 * getSlotFactorPairs(t.baseSlots * M).length; });
+      if (comboCount > 4000) return;
 
       // Generate block options for each tag at multiplier M
       var tagBlockOptions = activeTags.map(function(t, tIdx) {
@@ -853,7 +860,7 @@ function generateMultiTagLayouts(sheetL, sheetW, tagsList, overlapIn, marginIn, 
     var descParts = Object.keys(slotsByTag).map(function(tIdx) {
       return nameByTag[tIdx] + " (" + slotsByTag[tIdx] + " UP)";
     });
-    var k = cfg.ni + "x" + cfg.mi + "|" + cfg.formation + "|" + cfg.multiplier + "x|" + descParts.join("+");
+    var k = cfg.ni + "x" + cfg.mi + "|" + cfg.formation + (cfg.keySuffix || "") + "|" + cfg.multiplier + "x|" + descParts.join("+");
     if (seen[k]) return;
     seen[k] = true;
 
@@ -880,7 +887,8 @@ function generateMultiTagLayouts(sheetL, sheetW, tagsList, overlapIn, marginIn, 
       whySelected.push(guillotineCuts + ' guillotine slitting cut' + (guillotineCuts > 1 ? 's' : '') + ' required (' + totalPiecesRun.toLocaleString() + ' pulls)');
     }
     if (util >= 65) whySelected.push('Paper utilization: ' + util.toFixed(1) + '%');
-    whySelected.push('Balanced ' + cfg.multiplier + 'x ratio across all tag SKUs');
+    if (cfg.formation === "strip") whySelected.push('Cavities per tag sized so every order finishes on the fewest sheets');
+    else whySelected.push('Balanced ' + cfg.multiplier + 'x ratio across all tag SKUs');
 
     var dieCategory = cfg.totalPieces === 1 ? "Bigger Die (1 pc)" : ("Smaller Die (" + cfg.totalPieces + " pcs)");
 
@@ -957,6 +965,200 @@ function generateMultiTagLayouts(sheetL, sheetW, tagsList, overlapIn, marginIn, 
       }
     });
   }
+  // ---------------------------------------------------------------
+  // Strip packer. The die is built from columns ("strips") of one tag
+  // each, side by side across the piece. Instead of a fixed UP ratio,
+  // the cavities per tag are chosen so every order finishes on the fewest
+  // sheets. Tag counts that don't fill a whole column share a column with
+  // other tags (stacked, with a full gutter between different tags).
+  // Within a column of one tag, gaps are removed only when that fits one
+  // more tag (smart common cut), as in the single-tag engine.
+  // ---------------------------------------------------------------
+  function runStripPack() {
+    var T = activeTags.length;
+    if (T < 1 || T > 8) return;
+    var EPS = 1e-6;
+    var shared = !!removeSameTagBleed;
+    var g = gutter;
+    var tg = activeTags.map(function(t) {
+      return { l: Number(t.l), w: Number(t.w), qty: Math.max(1, Math.round(Number(t.qty) || 5000)) };
+    });
+
+    // Length of a run of r same tags along a column (and gaps removed to fit), or null.
+    function runFit(r, along, colLen) {
+      if (r <= 0) return { h: 0, rem: 0 };
+      if (shared) { var hs = r * along; return hs <= colLen + EPS ? { h: hs, rem: 0 } : null; }
+      var full = r * along + (r - 1) * g;
+      if (full <= colLen + EPS) return { h: full, rem: 0 };
+      if (g <= EPS) return null;
+      var rem = Math.ceil((full - colLen - EPS) / g);
+      if (rem > r - 1) return null;
+      return { h: full - rem * g, rem: rem };
+    }
+    function maxPerCol(along, colLen) {
+      var n = Math.floor((colLen + EPS) / along);
+      while (n > 0 && !runFit(n, along, colLen)) n--;
+      return n;
+    }
+
+    // Orientation choices: bit t set = tag t turned 90 degrees (skipped for square tags).
+    var masks = [];
+    for (var mask = 0; mask < (1 << T); mask++) {
+      var dup = false;
+      for (var ti = 0; ti < T; ti++) {
+        if (((mask >> ti) & 1) && Math.abs(tg[ti].l - tg[ti].w) < EPS) { dup = true; break; }
+      }
+      if (!dup) masks.push(mask);
+    }
+
+    // Try to fit the cavities needed to finish all orders in S sheets.
+    function pack(S, P, mask, colLen, acrossLen) {
+      var groups = [], segs = [];
+      for (var t = 0; t < T; t++) {
+        var rot = (mask >> t) & 1;
+        var along = rot ? tg[t].w : tg[t].l;
+        var across = rot ? tg[t].l : tg[t].w;
+        var n = maxPerCol(along, colLen);
+        if (n < 1 || across > acrossLen + EPS) return null;
+        var need = Math.ceil(tg[t].qty / (S * P));
+        var k = Math.floor(need / n);
+        var r = need - k * n;
+        if (k > 0) groups.push({ t: t, along: along, across: across, n: n, k: k });
+        if (r > 0) segs.push({ t: t, along: along, across: across, r: r, h: runFit(r, along, colLen).h });
+      }
+      // Part-columns: first-fit decreasing into shared columns.
+      segs.sort(function(a, b) { return b.h - a.h; });
+      var cols = [];
+      for (var si = 0; si < segs.length; si++) {
+        var sg = segs[si], placed = false;
+        for (var c = 0; c < cols.length && !placed; c++) {
+          if (cols[c].used + g + sg.h <= colLen + EPS) {
+            sg.y = cols[c].used + g;
+            cols[c].used += g + sg.h;
+            cols[c].w = Math.max(cols[c].w, sg.across);
+            cols[c].items.push(sg);
+            placed = true;
+          }
+        }
+        if (!placed) { sg.y = 0; cols.push({ used: sg.h, w: sg.across, items: [sg] }); }
+      }
+      var width = 0, first = true;
+      groups.forEach(function(gr) {
+        gr.width = gr.k * gr.across + (gr.k - 1) * (shared ? 0 : g);
+        width += (first ? 0 : g) + gr.width; first = false;
+      });
+      cols.forEach(function(cl) { width += (first ? 0 : g) + cl.w; first = false; });
+      if (width > acrossLen + EPS) return null;
+      return { S: S, groups: groups, cols: cols, width: width };
+    }
+
+    function bestPlanFor(P, colLen, acrossLen) {
+      var best = null;
+      var sHi = 1;
+      tg.forEach(function(t) { sHi = Math.max(sHi, Math.ceil(t.qty / P)); });
+      for (var mi2 = 0; mi2 < masks.length; mi2++) {
+        var m = masks[mi2];
+        if (!pack(sHi, P, m, colLen, acrossLen)) continue;
+        var lo = 1, hi = sHi;
+        while (lo < hi) {
+          var mid = Math.floor((lo + hi) / 2);
+          if (pack(mid, P, m, colLen, acrossLen)) hi = mid; else lo = mid + 1;
+        }
+        var plan = pack(lo, P, m, colLen, acrossLen);
+        for (var d = 1; d <= 3 && lo - d >= 1; d++) {
+          var alt = pack(lo - d, P, m, colLen, acrossLen);
+          if (alt) plan = alt;
+        }
+        if (!best || plan.S < best.S || (plan.S === best.S && plan.width < best.width)) best = plan;
+      }
+      return best;
+    }
+
+    function emit(plan, swap, cfgBase) {
+      var blocks = [];
+      var idNext = {};
+      function mk(t, along, across, nAlong, k, a0, c0) {
+        var fit = runFit(nAlong, along, swap ? cfgBase.usableW : cfgBase.usableL);
+        var tObj = activeTags[t];
+        var cutAlong = shared ? along : along + 2 * actualOverlap;
+        var cutAcross = shared ? across : across + 2 * actualOverlap;
+        var spanAcross = k * across + (k - 1) * (shared ? 0 : g);
+        var b = {
+          tagIndex: t,
+          tagName: tObj.name || ("Tag " + (t + 1)),
+          tagPrefix: String.fromCharCode(65 + (t % 26)),
+          tagColor: getMultiTagColor(t),
+          targetQty: tg[t].qty,
+          slots: nAlong * k,
+          count: nAlong * k,
+          sharedCut: shared,
+          crease: !!tObj.crease,
+          idStart: idNext[t] || 0
+        };
+        idNext[t] = (idNext[t] || 0) + nAlong * k;
+        if (!swap) {
+          b.tagL = along; b.tagW = across; b.rows = nAlong; b.cols = k;
+          b.cutL = cutAlong; b.cutW = cutAcross;
+          b.spanL = fit.h; b.spanW = spanAcross;
+          b.yOffset = a0; b.xOffset = c0;
+          b.gapsRemovedL = fit.rem; b.gapsRemovedW = 0;
+        } else {
+          b.tagW = along; b.tagL = across; b.cols = nAlong; b.rows = k;
+          b.cutW = cutAlong; b.cutL = cutAcross;
+          b.spanW = fit.h; b.spanL = spanAcross;
+          b.xOffset = a0; b.yOffset = c0;
+          b.gapsRemovedW = fit.rem; b.gapsRemovedL = 0;
+        }
+        b.isRotated = Math.abs(b.tagL - tg[t].l) > EPS;
+        blocks.push(b);
+      }
+      var x = 0, first = true;
+      plan.groups.forEach(function(gr) {
+        if (!first) x += g;
+        mk(gr.t, gr.along, gr.across, gr.n, gr.k, 0, x);
+        x += gr.width; first = false;
+      });
+      plan.cols.forEach(function(cl) {
+        if (!first) x += g;
+        cl.items.forEach(function(sg) { mk(sg.t, sg.along, sg.across, sg.r, 1, sg.y, x); });
+        x += cl.w; first = false;
+      });
+      var slotsByT = {};
+      blocks.forEach(function(b) { slotsByT[b.tagIndex] = (slotsByT[b.tagIndex] || 0) + b.slots; });
+      blocks.forEach(function(b) { b.ratioUp = slotsByT[b.tagIndex]; });
+      var totalSlots = blocks.reduce(function(a, b) { return a + b.slots; }, 0);
+      var maxAlong = 0;
+      blocks.forEach(function(b) { maxAlong = Math.max(maxAlong, swap ? (b.xOffset + b.spanW) : (b.yOffset + b.spanL)); });
+      addMultiCandidate({
+        multiplier: 0,
+        formation: "strip",
+        formationLabel: "Strip Packed (cavities sized to quantities)",
+        pL: cfgBase.pL, pW: cfgBase.pW, ni: cfgBase.ni, mi: cfgBase.mi,
+        totalPieces: cfgBase.totalPieces,
+        blocks: blocks,
+        boundL: swap ? plan.width : maxAlong,
+        boundW: swap ? maxAlong : plan.width,
+        totalSlotsThisM: totalSlots,
+        keySuffix: swap ? "s" : "n"
+      });
+    }
+
+    for (var ni = 1; ni <= 8; ni++) {
+      for (var mi = 1; mi <= 8; mi++) {
+        var pW = sheetW / ni, pL = sheetL / mi, P = ni * mi;
+        if (overridePieces && manualPiecesPerSheet > 0 && P !== manualPiecesPerSheet) continue;
+        if (!fitsFeed(pL, pW) || !meetsMinSize(pL, pW)) continue;
+        var u = getUsablePiece(pL, pW);
+        var base = { pL: pL, pW: pW, ni: ni, mi: mi, totalPieces: P, usableL: u.usableL, usableW: u.usableW };
+        var planN = bestPlanFor(P, u.usableL, u.usableW);
+        if (planN) emit(planN, false, base);
+        var planS = bestPlanFor(P, u.usableW, u.usableL);
+        if (planS) emit(planS, true, base);
+      }
+    }
+  }
+
+  runStripPack();
   } // end runSearchWithTags
 
   runSearchWithTags(tagsWithRatio);
@@ -981,7 +1183,14 @@ function generateMultiTagLayouts(sheetL, sheetW, tagsList, overlapIn, marginIn, 
   // 2. Paper utilization (within 1% tolerance)
   // 3. When yield is equal, prioritize fewer pieces (Bigger Die: 1 pc) over more pieces (Smaller Die)
   //    because fewer pieces require zero slitting cuts and half the machine impressions!
+  // With cost inputs, the cheapest job comes first (what the customer pays for).
+  if (costParams) {
+    candidates.forEach(function(c) {
+      try { c.jobCost = computeMultiTagCosts(c, tagsList, costParams).subtotal; } catch (e) { c.jobCost = Infinity; }
+    });
+  }
   candidates.sort(function(a, b) {
+    if (costParams && Math.abs(a.jobCost - b.jobCost) > 0.5) return a.jobCost - b.jobCost;
     if (b.totalTagsPerSheet !== a.totalTagsPerSheet) return b.totalTagsPerSheet - a.totalTagsPerSheet;
     if (Math.abs(b.utilization - a.utilization) > 1.0) return b.utilization - a.utilization;
     if (a.totalPieces !== b.totalPieces) return a.totalPieces - b.totalPieces;
@@ -1171,7 +1380,7 @@ function computeMultiTagCosts(layout, tagsList, params) {
   return {
     isMultiTag: true,
     totalSlots: r.totalSlots,
-    multiplier: r.multiplier || 1,
+    multiplier: r.formation === "strip" ? 0 : (r.multiplier || 1),
     itemizedTags: itemizedTags,
     pieceL: r.pieceL, pieceW: r.pieceW,
     n: r.n, m: r.m,
