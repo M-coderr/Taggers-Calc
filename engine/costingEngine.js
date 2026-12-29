@@ -55,16 +55,6 @@ function computeCosts(layout, params) {
 
   var materialCost = sheetsNeeded * sheetRate;
 
-  var printSlabs = computeSlabs(totalPieces);
-  var printingCost = 0;
-  if (totalPieces > 0) {
-    if (printMethod === "offset") {
-      printingCost = PROCESS_RATES.printing.offsetBase + (printSlabs - 1) * PROCESS_RATES.printing.offsetSlabIncrement;
-    } else {
-      printingCost = colors * PROCESS_RATES.printing.handPerColor * printSlabs;
-    }
-  }
-
   var laminationAreaSqIn = 0;
   var maxPieceL = r.pieceL;
   var maxPieceW = r.pieceW;
@@ -83,6 +73,17 @@ function computeCosts(layout, params) {
     }
   } else {
     laminationAreaSqIn = r.pieceL * r.pieceW * totalPieces;
+  }
+
+  var printSlabs = computeSlabs(totalPieces);
+  var screen = screenTier(maxPieceL, maxPieceW);
+  var printingCost = 0;
+  if (totalPieces > 0) {
+    if (printMethod === "offset") {
+      printingCost = PROCESS_RATES.printing.offsetBase + (printSlabs - 1) * PROCESS_RATES.printing.offsetSlabIncrement;
+    } else {
+      printingCost = colors * screen.perColor * printSlabs;
+    }
   }
 
   var pieceAreaSqIn = r.pieceL * r.pieceW; // keep for return value backwards-compatibility
@@ -200,7 +201,7 @@ function computeCosts(layout, params) {
     foilPieceRate: foilPieceRate, foilBlockCost: foilBlockCost, foilRunningCost: foilRunningCost, foilCost: foilCost,
     emboss: emboss, embossL: embossL, embossW: embossW, embossArea: embossArea,
     embossPieceRate: embossPieceRate, embossBlockCost: embossBlockCost, embossRunningCost: embossRunningCost, embossCost: embossCost,
-    tier: tier, dieSlabs: dieSlabs,
+    tier: tier, screen: screen, dieSlabs: dieSlabs,
     dieRunningCost: dieRunningCost, dieMakingCost: dieMakingCost,
     dieTotalCost: dieTotalCost,
     flashCut: flashCut, flashCutSlabs: flashCutSlabs, flashCutCost: flashCutCost,

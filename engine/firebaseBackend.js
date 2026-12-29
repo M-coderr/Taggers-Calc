@@ -5,7 +5,7 @@
 //   users/{uid}      username, name, role, margin, agentId
 //   logins/{name}    which login address a username uses
 //   sheets/{id}      number, l, w, rate, order
-//   config/settings  transport, overlap, margins, feed
+//   config/settings  transport, overlap, margins, feed, rates
 //   quotes/{id}      one saved quote; ids sort newest first
 // ---------------------------------------------------------------
 window.FB = (function() {
@@ -232,7 +232,12 @@ window.FB = (function() {
   async function saveConfig(cfg) {
     var json = JSON.stringify(cfg);
     if (json === lastConfig) return;
-    try { await db.doc("config/settings").set(JSON.parse(json)); lastConfig = json; } catch (e) { throw fail(explain(e)); }
+    try { await db.doc("config/settings").set(JSON.parse(json), { merge: true }); lastConfig = json; } catch (e) { throw fail(explain(e)); }
+  }
+
+  // Kept beside the other settings but saved on its own, so neither overwrites the other.
+  async function saveRates(rates, transport) {
+    try { await db.doc("config/settings").set({ rates: rates, transport: transport }, { merge: true }); } catch (e) { throw fail(explain(e)); }
   }
 
   // ----- Quotes -----
@@ -303,7 +308,7 @@ window.FB = (function() {
     onSession: onSession, login: login, logout: logout, changeMyPassword: changeMyPassword, watch: watch,
     addAgent: addAgent, resetPassword: resetPassword, removeAgent: removeAgent, editAgent: editAgent,
     addSheet: addSheet, editSheet: editSheet, removeSheet: removeSheet, importSheets: importSheets,
-    saveConfig: saveConfig, addQuote: addQuote, importLocalQuotes: importLocalQuotes, clearQuotes: clearQuotes,
+    saveConfig: saveConfig, saveRates: saveRates, addQuote: addQuote, importLocalQuotes: importLocalQuotes, clearQuotes: clearQuotes,
     isSetUp: isSetUp, createFirstOwner: createFirstOwner, explain: explain, flush: flush
   };
 })();

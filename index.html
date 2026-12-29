@@ -3,12 +3,12 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1, user-scalable=no" />
-<title>Taggers Costing Studio</title>
-<link rel="stylesheet" href="styles.css?v=2.4.7" />
+<title>Coster</title>
+<link rel="stylesheet" href="styles.css?v=2.5.1" />
 </head>
 <body>
 <div id="root"></div>
-<div id="version-badge" style="position:fixed;bottom:4px;left:4px;background:#1b427a;color:#fff;font:10px monospace;padding:2px 6px;border-radius:3px;z-index:9999;opacity:0.8">v2.4.0</div>
+<div id="version-badge" style="position:fixed;bottom:4px;left:4px;background:#1b427a;color:#fff;font:10px monospace;padding:2px 6px;border-radius:3px;z-index:9999;opacity:0.8">v2.5.0</div>
 
 <script src="lib/react.min.js?v=2.4.0"></script>
 <script src="lib/react-dom.min.js?v=2.4.0"></script>
@@ -17,25 +17,25 @@
 <script src="lib/firebase-app-compat.js?v=13.5.1"></script>
 <script src="lib/firebase-auth-compat.js?v=13.5.1"></script>
 <script src="lib/firebase-firestore-compat.js?v=13.5.1"></script>
-<script src="engine/firebaseBackend.js?v=1"></script>
+<script src="engine/firebaseBackend.js?v=2"></script>
 <script src="data/papers.js?v=2.4.0"></script>
 <script src="data/machines.js?v=2.4.0"></script>
-<script src="data/processes.js?v=2.4.0"></script>
+<script src="data/processes.js?v=2.5.0"></script>
 <script src="engine/layoutValidation.js?v=2.4.0"></script>
 <script src="engine/layoutEngine.js?v=2.4.0"></script>
 
 <script src="engine/layoutStrategies.js?v=2.4.0"></script>
 <script src="engine/layoutScore.js?v=2.4.0"></script>
 <script src="engine/wasteRecovery.js?v=2.4.0"></script>
-<script src="engine/rulesEngine.js?v=2.4.0"></script>
+<script src="engine/rulesEngine.js?v=2.5.0"></script>
 
 <script src="engine/optimizer.js?v=2.4.0"></script>
 <script src="engine/productionAnalyzer.js?v=2.4.0"></script>
 <script src="engine/layoutOptimizer.js?v=2.4.0"></script>
 
 <script src="engine/wasteEngine.js?v=2.4.0"></script>
-<script src="engine/costingEngine.js?v=2.4.0"></script>
-<script src="engine/multiTagEngine.js?v=2.4.0"></script>
+<script src="engine/costingEngine.js?v=2.5.0"></script>
+<script src="engine/multiTagEngine.js?v=2.5.0"></script>
 <script src="engine/layoutRegressionTests.js?v=2.4.0"></script>
 
 <script type="text/babel" data-presets="react">
@@ -234,18 +234,20 @@ function LayoutPreview(props) {
 
   var candBlocks = (props.selectedC && Array.isArray(props.selectedC.blocks) && props.selectedC.blocks.length > 0) ? props.selectedC.blocks : null;
 
+  var phone = usePhone();
+  var zoomStep = phone ? 0.5 : 0.25;
   var [zoom, setZoom] = React.useState(1);
   var [isDragging, setIsDragging] = React.useState(false);
   var drawingRef = React.useRef(null);
   var panStartRef = React.useRef({ x: 0, y: 0, scrollLeft: 0, scrollTop: 0 });
 
   var handleZoomIn = React.useCallback(function() {
-    setZoom(function(z) { return Math.min(3, +(z + 0.25).toFixed(2)); });
-  }, []);
+    setZoom(function(z) { return Math.min(3, +(z + zoomStep).toFixed(2)); });
+  }, [zoomStep]);
 
   var handleZoomOut = React.useCallback(function() {
-    setZoom(function(z) { return Math.max(0.5, +(z - 0.25).toFixed(2)); });
-  }, []);
+    setZoom(function(z) { return Math.max(phone ? 1 : 0.5, +(z - zoomStep).toFixed(2)); });
+  }, [zoomStep]);
 
   var handleZoomReset = React.useCallback(function() {
     setZoom(1);
@@ -595,6 +597,11 @@ function LayoutPreview(props) {
   var startOriginX = oX + unusedX / 2;
   var startOriginY = oY + unusedY / 2;
 
+  // Phones drop the empty space beside the sheet, so the drawing fills the width.
+  var cropped = phone && viewMode === "sheet";
+  var viewX = cropped ? Math.max(0, geo.oX - 72) : 0;
+  var viewW = cropped ? Math.min(geo.VB_W - viewX, geo.shW + 120) : geo.VB_W;
+
   return (
     <div className={"lp-shell" + (props.isMultiTag ? " lp-combo" : "")}>
       <div className="lp-title-bar">
@@ -718,12 +725,12 @@ function LayoutPreview(props) {
           >
             <div style={{
               // At 100% the whole drawing fits on the screen, however wide the window is.
-              width: "calc(" + zoom + " * min(100%, max(380px, 100vh - 410px) * " + (geo.VB_W / geo.VB_H).toFixed(4) + "))",
+              width: phone ? zoom * 100 + "%" : "calc(" + zoom + " * min(100%, max(380px, 100vh - 410px) * " + (geo.VB_W / geo.VB_H).toFixed(4) + "))",
               margin: "0 auto",
-              "--print-fit": viewMode === "sheet" ? Math.max(1, geo.VB_W / (shW + 120)) : 1,
+              "--print-fit": viewMode === "sheet" && !cropped ? Math.max(1, geo.VB_W / (shW + 120)) : 1,
               transition: isDragging ? "none" : "width 0.12s ease-out"
             }}>
-              <svg viewBox={"0 0 " + geo.VB_W + " " + geo.VB_H} preserveAspectRatio="xMidYMid meet" className="lp-svg" role="img" aria-label="Die layout">
+              <svg viewBox={viewX + " 0 " + viewW + " " + geo.VB_H} preserveAspectRatio="xMidYMid meet" className="lp-svg" role="img" aria-label="Die layout">
 
               <defs>
                 <pattern id="lp-hatch" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
@@ -1526,6 +1533,20 @@ function LayoutPreview(props) {
   );
 }
 
+// True on phone-sized screens. Matches the 640px phone styles in styles.css.
+function usePhone() {
+  var query = React.useMemo(function() { return window.matchMedia("screen and (max-width: 640px)"); }, []);
+  var state = React.useState(query.matches);
+  React.useEffect(function() {
+    function update() { state[1](query.matches); }
+    update();
+    query.addEventListener("change", update);
+    return function() { query.removeEventListener("change", update); };
+  }, []);
+  return state[0];
+}
+window.usePhone = usePhone;
+
 var MemoLayoutPreview = React.memo(function(props) {
   return <LayoutPreview {...props} />;
 });
@@ -1652,7 +1673,7 @@ function CostTable(props) {
           {row(props.printMethod === "offset" ? "Offset printing" : "Screen printing",
             props.printMethod === "offset"
               ? inr(PROCESS_RATES.printing.offsetBase) + " first 1,000 + " + Math.max(0, c.printSlabs - 1) + " × " + inr(PROCESS_RATES.printing.offsetSlabIncrement)
-              : props.colors + " colour(s) × " + inr(PROCESS_RATES.printing.handPerColor) + " × " + c.printSlabs + " slab(s) of 1,000",
+              : c.screen.label + ", " + props.colors + " colour(s) × " + inr(c.screen.perColor) + " × " + c.printSlabs + " slab(s) of 1,000",
             money("printingCost"))}
           {row("Matt lamination", "Laminated area × ₹" + PROCESS_RATES.lamination.ratePerSqIn + " per sq in", money("laminationCost"), { off: !props.lamination })}
           {c.flashCut
@@ -1729,10 +1750,10 @@ function SplashScreen() {
             <span className="tc-splash-dot" /> PRECISION DIE &amp; NESTING STUDIO
           </div>
           <h1 className="tc-splash-title">
-            Taggers <span>Costing</span> Studio
+            Coster
           </h1>
           <div className="tc-splash-badge-row">
-            <span className="tc-splash-badge tc-badge-cyan">v2.4.0</span>
+            <span className="tc-splash-badge tc-badge-cyan">v2.5.0</span>
             <span className="tc-splash-badge tc-badge-green">CAD Engine 2.0</span>
             <span className="tc-splash-badge tc-badge-amber">Offline Ready</span>
           </div>
@@ -1942,10 +1963,22 @@ function TagCostingCalculator() {
   var resetFor = resetFor_state[0], setResetFor = resetFor_state[1];
   var ownPassword_state = useState({ current: "", next: "", note: "" });
   var ownPassword = ownPassword_state[0], setOwnPassword = ownPassword_state[1];
+  // Die, printing and punching rates in use, and the owner's unsaved typing (null when none).
+  var rates_state = useState(currentRates);
+  var rates = rates_state[0], setRates = rates_state[1];
+  var rateDraft_state = useState(null);
+  var rateDraft = rateDraft_state[0], setRateDraft = rateDraft_state[1];
+  var rateNote_state = useState("");
+  var rateNote = rateNote_state[0], setRateNote = rateNote_state[1];
   var configLoaded = useRef(false);
   var fbSession = useRef(null);
 
   var saveTimer = useRef(null);
+  var phone = usePhone();
+  var resultsRef = useRef(null);
+  // Phones fold the production details away until asked for.
+  var showDetails_state = useState(false);
+  var showDetails = showDetails_state[0], setShowDetails = showDetails_state[1];
   var isOwner = session && session.role === "OWNER";
 
   var splashStart = React.useRef(Date.now());
@@ -2005,6 +2038,9 @@ function TagCostingCalculator() {
       users: setUsers,
       quotes: setQuoteHistory,
       config: function(cfg) {
+        // Same rates keep the same object: a new one clears the quote on screen.
+        var fresh = applyRates(cfg && cfg.rates);
+        setRates(function(prev) { return JSON.stringify(prev) === JSON.stringify(fresh) ? prev : fresh; });
         // The owner's own boxes are not overwritten while they type. Agents follow every change.
         if (owner && configLoaded.current) return;
         configLoaded.current = true;
@@ -2023,7 +2059,7 @@ function TagCostingCalculator() {
     return function() {
       stop();
       // Leave nothing behind for the next person on this device.
-      setStorageReady(false); setUsers([]); setQuoteHistory([]); setSheetCatalogue([]); setSheetsLoading(true);
+      setStorageReady(false); setRates(applyRates(null)); setRateDraft(null); setRateNote(""); setUsers([]); setQuoteHistory([]); setSheetCatalogue([]); setSheetsLoading(true);
       setSelectedSheetId(""); setHasCalculated(false); setLayoutCandidates([]); setCalc(null);
       setOwnerView("calculator"); setAgentView("calculator");
       setResetFor(null); setOwnPassword({ current: "", next: "", note: "" }); setAgentFormError("");
@@ -2040,6 +2076,30 @@ function TagCostingCalculator() {
     return function() { clearTimeout(saveTimer.current); };
   }, [storageReady, transport, cuttingOverlapMM, insideMarginMM, feedOffsetL, feedOffsetW, feedHandL, feedHandW, removeSameTagBleed]);
 
+  // What the Rates page shows: the rates in use, with any unsaved typing on top.
+  // Transport is the same number as the calculator's Transport box.
+  var rateValues = Object.assign({}, rates, { transport: transport }, rateDraft);
+  function saveRates() {
+    var next = {}, bad = false;
+    Object.keys(rateValues).forEach(function(k) {
+      var text = String(rateValues[k]).trim(), v = Number(text);
+      if (text === "" || !isFinite(v) || v < 0) bad = true;
+      next[k] = v;
+    });
+    if (bad) { setRateNote("Every rate needs a number, 0 or more."); return; }
+    setRateNote("Saving...");
+    var newTransport = next.transport;
+    delete next.transport;
+    FB.saveRates(next, newTransport).then(
+      function() { setTransport(newTransport); setRateDraft(null); setRateNote("Saved. New quotes use these rates."); },
+      function(e) { setRateNote("Not saved. " + e.message); });
+  }
+  function rateInput(key, label) {
+    return (
+      <span className="db-rate-box">{"\u20B9"}<input type="number" min="0" step="any" inputMode="decimal" aria-label={label} value={rateValues[key]}
+        onChange={function(e) { var o = {}; o[key] = e.target.value; setRateDraft(Object.assign({}, rateDraft, o)); setRateNote(""); }} /></span>
+    );
+  }
   function addSheet() {
     var number = newSheetNumber.trim();
     if (!number) return;
@@ -2145,7 +2205,7 @@ function TagCostingCalculator() {
     jobMode, multiTags, removeSameTagBleed, cutMethod,
     sheetL, sheetW, sheetRate, selectedSheetId, tagL, tagW, cuttingOverlapMM, insideMarginMM,
     printMethod, colors, lamination, repeatDie, foil, foilL, foilW, emboss, embossL, embossW, orderQty, marginPct, marginMode, effectiveMarginPct, transport,
-    feedOffsetL, feedOffsetW, feedHandL, feedHandW, overridePieces, manualPiecesPerSheet
+    feedOffsetL, feedOffsetW, feedHandL, feedHandW, overridePieces, manualPiecesPerSheet, rates
   ]);
 
   // Costing inputs for a single-tag job. Also passed to generateAllLayouts so every
@@ -2250,6 +2310,11 @@ function TagCostingCalculator() {
     setAltIdx(targetIdx);
     setHasCalculated(true);
     setShowRightPalette(true);
+    // On a phone the results sit below the inputs: bring them up, with the price just above.
+    if (phone && res.calcResult) setTimeout(function() {
+      var results = resultsRef.current, price = document.querySelector(".db-price");
+      if (results && price) window.scrollTo({ top: results.getBoundingClientRect().top + window.scrollY - price.offsetHeight, behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+    }, 60);
 
     if (res.calcResult) {
       var finishingParts = [];
@@ -2498,7 +2563,7 @@ function TagCostingCalculator() {
       ctx.strokeRect(frame, frame, width - frame * 2, height - frame * 2);
 
       var dateStr = new Date().toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" });
-      put("Taggers Costing Studio", left, 54, 600, 16, SOFT);
+      put("Coster", left, 54, 600, 16, SOFT);
       put(dateStr, right, 54, 400, 15, SOFT, "right");
       put(num(isCombo ? calc.totalTags : jobQty, 0) + (isCombo ? " tags made" : " tags"), left, 108, 700, 42, WHITE, "left", right - left);
 
@@ -2703,7 +2768,7 @@ function TagCostingCalculator() {
     });
   }, [isOwner, hasCalculated, layoutCandidates]);
 
-  var missingInput = !isOwner && !selectedSheet ? "Pick a sheet number to start."
+  var missingInput = !storageReady ? "Loading your rates..." : !isOwner && !selectedSheet ? "Pick a sheet number to start."
     : (Number(sheetL) <= 0 || Number(sheetW) <= 0) ? "Enter the sheet size to start."
     : (jobMode === "single" && (Number(tagL) <= 0 || Number(tagW) <= 0)) ? "Enter the tag size to start." : "";
 
@@ -2716,7 +2781,7 @@ function TagCostingCalculator() {
       {appPhase === "login" && (
         <div className="tc-login-wrap">
           <div className="tc-login-card">
-            <div className="tc-login-title">Taggers <span>Costing</span> Studio</div>
+            <div className="tc-login-title">Coster</div>
             <div className="tc-login-sub">Sign in to continue</div>
             <div className="tc-login-field"><label>Username</label><input type="text" placeholder="Enter your username" value={loginUsername} onChange={function(e) { setLoginUsername(e.target.value); }} onKeyDown={function(e) { if (e.key === "Enter") handleLogin(); }} autoFocus /></div>
             <div className="tc-login-field"><label>Password</label><input type="password" placeholder="Enter your password" value={loginPassword} onChange={function(e) { setLoginPassword(e.target.value); }} onKeyDown={function(e) { if (e.key === "Enter") handleLogin(); }} /></div>
@@ -2729,20 +2794,21 @@ function TagCostingCalculator() {
       {appPhase === "dashboard" && (<>
         <div className="db-frame">
         <header className="db-bar">
-          <h1 className="tc-title">Taggers Costing Studio</h1>
+          <h1 className="tc-title">Coster</h1>
           <nav className="db-nav" aria-label="Main">
             <span className="tc-user-badge"><Users /> {session.name}</span>
             {isOwner && (<>
               <button className={"tc-dash-btn" + (ownerView === "calculator" ? " tc-dash-btn-active" : "")} onClick={function() { setOwnerView("calculator"); }}><Layers /> Calculator</button>
-              <button className={"tc-dash-btn" + (ownerView === "sheets" ? " tc-dash-btn-active" : "")} onClick={function() { setOwnerView("sheets"); }}><Layers /> Sheet Catalogue</button>
-              <button className={"tc-dash-btn" + (ownerView === "agents" ? " tc-dash-btn-active" : "")} onClick={function() { setOwnerView("agents"); }}><Users /> Manage Agents</button>
-              <button className={"tc-dash-btn" + (ownerView === "history" ? " tc-dash-btn-active" : "")} onClick={function() { setOwnerView("history"); }}><History /> Quote History</button>
+              <button className={"tc-dash-btn" + (ownerView === "sheets" ? " tc-dash-btn-active" : "")} onClick={function() { setOwnerView("sheets"); }}><Layers /> {phone ? "Sheets" : "Sheet Catalogue"}</button>
+              <button className={"tc-dash-btn" + (ownerView === "rates" ? " tc-dash-btn-active" : "")} onClick={function() { setOwnerView("rates"); }}><Calculator /> Rates</button>
+              <button className={"tc-dash-btn" + (ownerView === "agents" ? " tc-dash-btn-active" : "")} onClick={function() { setOwnerView("agents"); }}><Users /> {phone ? "Agents" : "Manage Agents"}</button>
+              <button className={"tc-dash-btn" + (ownerView === "history" ? " tc-dash-btn-active" : "")} onClick={function() { setOwnerView("history"); }}><History /> {phone ? "History" : "Quote History"}</button>
             </>)}
             {!isOwner && (<>
               <button className={"tc-dash-btn" + (agentView === "calculator" ? " tc-dash-btn-active" : "")} onClick={function() { setAgentView("calculator"); }}><Percent /> New Quote</button>
-              <button className={"tc-dash-btn" + (agentView === "history" ? " tc-dash-btn-active" : "")} onClick={function() { setAgentView("history"); }}><History /> Quote History</button>
+              <button className={"tc-dash-btn" + (agentView === "history" ? " tc-dash-btn-active" : "")} onClick={function() { setAgentView("history"); }}><History /> {phone ? "History" : "Quote History"}</button>
             </>)}
-            <button className="tc-dash-btn" onClick={handleLogout}><X /> Logout</button>
+            <button className="tc-dash-btn db-logout" onClick={handleLogout}><X /> Logout</button>
           </nav>
         </header>
         {syncError && <div className="db-sync-error" role="alert"><span>Problem with the online data: {syncError}</span><button type="button" onClick={function() { setSyncError(""); }}>Close</button></div>}
@@ -2771,6 +2837,44 @@ function TagCostingCalculator() {
                 <button className="tc-add-btn" onClick={addSheet}><Plus size={14} /> Add</button>
               </div>
             </>)}
+            {isOwner && ownerView === "rates" && (<>
+              <div className="tc-section-title"><Calculator /> Die, printing, punching and transport rates</div>
+              <div className="tc-field-hint" style={{ marginBottom: 10 }}>Used for every new quote, yours and your agents'. Quotes already in the history keep their price.</div>
+              <div className="db-rates">
+                <table>
+                  <thead><tr><th scope="col">Die size</th><th scope="col">New die</th><th scope="col">Punching, per 1,000 pieces</th></tr></thead>
+                  <tbody>
+                    {[["Small", 0], ["Medium", 1], ["Large", 2]].map(function(t) {
+                      var size = PROCESS_RATES.die.tiers[t[1]].label.replace(" x ", " \u00D7 ");
+                      return <tr key={t[0]}><th scope="row">{size}</th><td>{rateInput("die" + t[0], "New die, " + size)}</td><td>{rateInput("punch" + t[0], "Punching, " + size)}</td></tr>;
+                    })}
+                    <tr><th scope="row">Flash cut</th><td>No die</td><td>{rateInput("flashCut", "Flash cut, per 1,000 sheets")} <small>per 1,000 sheets</small></td></tr>
+                  </tbody>
+                </table>
+                <table>
+                  <thead><tr><th scope="col">Printing</th><th scope="col">Rate</th></tr></thead>
+                  <tbody>
+                    <tr><th scope="row">Offset, first 1,000 pieces</th><td>{rateInput("offsetFirst", "Offset, first 1,000 pieces")}</td></tr>
+                    <tr><th scope="row">Offset, each extra 1,000</th><td>{rateInput("offsetNext", "Offset, each extra 1,000")}</td></tr>
+                    {["Small", "Large"].map(function(t, i) {
+                      var size = "Screen, " + PROCESS_RATES.printing.screenTiers[i].label.replace(" x ", " \u00D7 ").replace(/^[UB]/, function(ch) { return ch.toLowerCase(); });
+                      return <tr key={t}><th scope="row">{size}<br /><small>per colour per 1,000 pieces</small></th><td>{rateInput("screen" + t, size + ", per colour per 1,000 pieces")}</td></tr>;
+                    })}
+                  </tbody>
+                </table>
+                <table>
+                  <thead><tr><th scope="col">Transport</th><th scope="col">Rate</th></tr></thead>
+                  <tbody>
+                    <tr><th scope="row">Flat, per order</th><td>{rateInput("transport", "Transport, per order")}</td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <div className="db-rate-actions">
+                <button className="tc-add-btn" onClick={saveRates} disabled={!rateDraft || rateNote === "Saving..."}>Save rates</button>
+                {rateDraft && rateNote !== "Saving..." && <button className="db-plain-btn" onClick={function() { setRateDraft(null); setRateNote(""); }}>Undo</button>}
+                <span role="status">{rateNote || (rateDraft ? "Not saved yet." : "")}</span>
+              </div>
+            </>)}
             {isOwner && ownerView === "agents" && (<>
               <div className="tc-section-title"><Users /> Agents & their margins</div>
               <div className="tc-field-hint" style={{ marginBottom: 10 }}>Each agent logs in with their username and gets their own margin. They never see the % or the cost breakdown. Passwords cannot be viewed: if an agent forgets theirs, give them a new one.</div>
@@ -2794,7 +2898,8 @@ function TagCostingCalculator() {
                 <input type="text" placeholder="Username" value={newAgentUsername} onChange={function(e) { setNewAgentUsername(e.target.value); }} />
                 <input type="text" placeholder="Password" value={newAgentPassword} onChange={function(e) { setNewAgentPassword(e.target.value); }} />
                 <input type="text" placeholder="Agent name" value={newAgentName} onChange={function(e) { setNewAgentName(e.target.value); }} onKeyDown={function(e) { if (e.key === "Enter") addAgent(); }} />
-                <input type="number" placeholder="%" value={newAgentMargin} onChange={function(e) { setNewAgentMargin(e.target.value); }} />
+                {phone && <span className="db-add-label">Margin %</span>}
+                <input type="number" placeholder="%" aria-label="Margin %" value={newAgentMargin} onChange={function(e) { setNewAgentMargin(e.target.value); }} />
                 <button className="tc-add-btn" onClick={addAgent} disabled={busyAgent}><Plus size={14} /> {busyAgent ? "Saving..." : "Add"}</button>
               </div>
               <>
@@ -2880,7 +2985,7 @@ function TagCostingCalculator() {
         {activeView === "calculator" && (
           <main className="cad-studio-layout" style={{ gap: 0 }}>
             <div className="cad-studio-workspace db-board">
-              <div className="cad-canvas-center">
+              <div className={"cad-canvas-center" + (displayCandidate ? "" : " db-no-layout") + (showDetails ? " db-details-open" : "")} ref={resultsRef}>
                 {activeCandidates && activeCandidates.length > 1 && (
                   <div className="db-choices" role="group" aria-label="Layouts">
                     {activeCandidates.slice(0, 6).map(function(c, i) {
@@ -2907,8 +3012,8 @@ function TagCostingCalculator() {
                   <button type="button" className={"cad-tool-btn" + (studioViewMode === "die" ? " active" : "")} aria-pressed={studioViewMode === "die"} onClick={function() { setStudioViewMode("die"); }}>Single die</button>
                   {jobMode === "multi" && <button type="button" className={"cad-tool-btn" + (removeSameTagBleed ? " active" : "")} aria-pressed={removeSameTagBleed} onClick={function() { setRemoveSameTagBleed(function(prev) { return !prev; }); }} title="No gap between tags of the same design"><Scissors size={14} /> Common cut {removeSameTagBleed ? "on" : "off"}</button>}
                   <div className="db-tools-end">
-                    <button type="button" className="cad-tool-btn" onClick={function() { setShowLeftPalette(function(p) { return !p; }); }}>{showLeftPalette ? "Hide" : "Show"} inputs</button>
-                    {isOwner && <button type="button" className="cad-tool-btn" onClick={function() { setShowRightPalette(function(p) { return !p; }); }}>{showRightPalette ? "Hide" : "Show"} cost table</button>}
+                    <button type="button" className="cad-tool-btn db-long" onClick={function() { setShowLeftPalette(function(p) { return !p; }); }}>{showLeftPalette ? "Hide" : "Show"} inputs</button>
+                    {isOwner && <button type="button" className="cad-tool-btn db-long" onClick={function() { setShowRightPalette(function(p) { return !p; }); }}>{showRightPalette ? "Hide" : "Show"} cost table</button>}
                     <button type="button" className="cad-tool-btn" onClick={function() { window.print(); }}><Printer size={14} /> Export PDF</button>
                   </div>
                 </div>
@@ -2962,6 +3067,11 @@ function TagCostingCalculator() {
                   </div>
                 )}
 
+                {displayCandidate && phone && (
+                  <button type="button" className="db-plain-btn db-details-btn" aria-expanded={showDetails} onClick={function() { setShowDetails(!showDetails); }}>
+                    <ChevronDown size={16} /> {showDetails ? "Hide" : "Show"} production details
+                  </button>
+                )}
                 {displayCandidate && displayCandidate.production && (
                   <div className="db-prod">
                     <div>
@@ -2986,7 +3096,7 @@ function TagCostingCalculator() {
               </div>
 
               <aside className="db-rail" aria-label="Job and price">
-                {showLeftPalette && <div className="db-inputs">
+                {(showLeftPalette || phone) && <div className="db-inputs">
               <div className="tc-input-grid">
               <div className="tc-input-card">
               <div className="tc-section-title"><Layers /> Sheet & material</div>
@@ -3055,7 +3165,7 @@ function TagCostingCalculator() {
                   </div>
                   <span className="tc-field-hint">
                     {isFlash
-                      ? "Square corners, no gap between tags, no die. Rs500 per started 1000 sheets instead of die charges."
+                      ? "Square corners, no gap between tags, no die." + (isOwner ? " " + inr(rates.flashCut) + " per started 1,000 sheets instead of die charges." : "")
                       : "Normal die. If a few gaps between tags are removed to fit an extra row/column, the layout shows it."}
                   </span>
                 </Field>
@@ -3215,7 +3325,7 @@ function TagCostingCalculator() {
                 <div className={"tc-choice" + (printMethod === "hand" ? " tc-choice-active" : "")} onClick={function() { setPrintMethod("hand"); }}>Screen print</div>
                 <div className={"tc-choice" + (printMethod === "offset" ? " tc-choice-active" : "")} onClick={function() { setPrintMethod("offset"); }}>Offset</div>
               </div>
-              {printMethod === "hand" && <Field label="Number of colors" hint={isOwner ? "Rs500 per color per 1000 pulls" : undefined}><NumberInput value={colors} onChange={setColors} min={1} step={1} /></Field>}
+              {printMethod === "hand" && <Field label="Number of colors" hint={isOwner ? inr(rates.screenSmall) + " per colour per 1,000 pieces up to 12 \u00D7 18\", " + inr(rates.screenLarge) + " if bigger" : undefined}><NumberInput value={colors} onChange={setColors} min={1} step={1} /></Field>}
               {/* Lamination & Finishing (Collapsible) */}
               <div
                 className="tc-section-title tc-collapsible-title"
@@ -3314,7 +3424,7 @@ function TagCostingCalculator() {
               </aside>
             </div>
 
-            {isOwner && showRightPalette && (
+            {isOwner && (showRightPalette || phone) && (
               <section className="db-cost" aria-label="Cost table">
                 <h2>Cost table</h2>
                 {hasCalculated && calc && layoutCosts.length > 0 ? (<>
@@ -3388,7 +3498,7 @@ function TagCostingCalculator() {
                       <li>Printing, lamination and die-punching costs are counted per piece, not per tag or per sheet.</li>
                       <li>Slab rounding: up to 200 pieces over a 1,000 mark still count as that slab; 201+ rolls to the next.</li>
                       <li>Lamination area is based on the piece size, at Rs0.004/sq.in, matt only.</li>
-                      <li>Die tier and running rate: up to 10x10" (Rs1,000 die), up to 14x20" (Rs1,800 die), both Rs500/1000 running; bigger is Rs2,800 die at Rs750/1000 running.</li>
+                      <li>Die and punching rates: {PROCESS_RATES.die.tiers.map(function(t) { return t.label + " " + inr(t.dieCost) + " die, " + inr(t.runRate) + " per 1,000 pieces"; }).join("; ")}.</li>
                       {foil && <li>Foil stamping: Rs250 block charge + Rs{calc.foilPieceRate.toFixed(2)}/tag for {num(calc.foilArea)} sq.in.</li>}
                       {emboss && <li>Embossing: Rs{calc.embossBlockCost} block charge + Rs{calc.embossPieceRate.toFixed(2)}/tag for {num(calc.embossArea)} sq.in.</li>}
                       {calc.isSlabApplied && <li>Quantity slab rate tiering applied: {num(orderQty, 0)} tags evaluated at {num(calc.slabQty, 0)} run rate.</li>}

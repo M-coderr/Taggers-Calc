@@ -1879,10 +1879,126 @@ html, body {
   .db-table th, .db-table td { padding: 8px 10px; }
 }
 
+.db-rates { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 12px 48px; }
+.db-rates table { border-collapse: collapse; font-size: 14px; color: #fff; }
+.db-rates th, .db-rates td { text-align: left; padding: 8px 20px 8px 0; border-bottom: 1px dotted #4a6ea3; font-weight: 400; }
+.db-rates thead th { color: #cfdcf0; font-weight: 600; }
+.db-rates small { font-size: 13px; color: #cfdcf0; }
+.db-rate-box { white-space: nowrap; }
+.db-rate-box input { width: 96px; margin-left: 6px; padding: 8px; border: 1px solid #4a6ea3; background: #0a2244; color: #fff; font: inherit; }
+.db-rate-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-top: 18px; font-size: 14px; color: #fff; }
+.db-rate-actions .tc-add-btn:disabled { opacity: 0.5; cursor: default; }
 .db-plain-btn { background: none; border: 1px solid var(--db-rule); color: #fff; font: inherit; font-size: 14px; padding: 6px 12px; min-height: 36px; cursor: pointer; }
 .db-sync-error { display: flex; align-items: center; justify-content: space-between; gap: 16px; background: #ffc247; color: #12305c; font-size: 14px; font-weight: 600; padding: 8px 20px; }
 .db-sync-error button { background: none; border: 1px solid #12305c; color: #12305c; font: inherit; padding: 4px 12px; cursor: pointer; }
 .cad-full-view-palette .tc-agent-add-row input[type="password"] { flex: 1 1 110px; min-width: 90px; border: 1px solid #4a6ea3; background: #0a2244; color: #fff; padding: 8px 10px; font-family: inherit; }
+
+/* ==========================================================================
+   PHONES
+   One-row menu, inputs, price, layouts, drawing, then details on request.
+   Screen only, so a PDF made on a phone looks the same as one from a computer.
+   ========================================================================== */
+@media screen and (max-width: 640px) {
+  .db-long { display: none !important; }
+  .db-add-label { align-self: center; font-size: 14px; }
+  .tc-login-field input { font-size: 16px; min-height: 46px; }
+  .tc-login-btn { min-height: 48px; }
+
+  /* Name and logout on top, every page in one row below */
+  .db-bar { gap: 0 2px; padding: 4px 4px 0; }
+  .db-nav { display: contents; }
+  .db-bar .tc-title { order: 1; flex: 1 1 auto; padding-left: 10px; }
+  .db-nav .tc-user-badge { order: 2; font-size: 13px; max-width: 45vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .db-nav .tc-user-badge svg { display: none; }
+  .db-nav .db-logout { order: 3; min-height: 44px; padding: 0 10px; font-size: 13px; }
+  .db-bar::after { content: ""; order: 4; flex: 0 0 100%; }
+  .db-nav .tc-dash-btn:not(.db-logout) {
+    order: 5; flex: 1 1 0; min-width: 0; min-height: 52px; padding: 4px 2px;
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
+    font-size: 13px; line-height: 1.2;
+  }
+  .db-nav .tc-dash-btn:not(.db-logout) svg { width: 18px; height: 18px; }
+
+  /* Inputs, then price, then results */
+  .db-price { order: 2; padding: 10px 14px 12px; gap: 6px; }
+  .db-board .cad-canvas-center { order: 3; padding: 14px 0; }
+  .db-board .cad-canvas-center.db-no-layout { display: none; }
+  .db-rail .tc-input, .db-rail .tc-agent-select, .db-rail .tc-choice, .db-rail .tc-mode-tab, .db-rail .tc-toggle, .db-rail .tc-assump-toggle, .db-cost .tc-assump-toggle { min-height: 44px; }
+
+  /* Layouts: swipe sideways, the next one always peeks in */
+  .db-choices { display: flex; gap: 8px; overflow-x: auto; padding: 4px 14px; scroll-padding: 0 14px; scroll-snap-type: x proximity; }
+  .db-choice { flex: 0 0 76%; scroll-snap-align: start; }
+  .db-choice:only-child { flex-basis: 100%; }
+  .db-tools { padding: 0 14px; flex-wrap: wrap; }
+  .db-tools > .cad-tool-btn, .db-tools-end .cad-tool-btn { min-height: 44px; }
+  .db-tip, .db-prod, .db-details-btn { margin: 0 14px; }
+
+  /* Drawing: edge to edge, one set of zoom buttons */
+  .db-board .lp-shell { border-left: 0; border-right: 0; }
+  .lp-title-bar { flex-wrap: nowrap; padding: 4px 6px 4px 14px; }
+  .lp-zoom-hud { display: none !important; }
+  .lp-zoom-bar { padding: 0 !important; flex: none; }
+  .lp-zoom-bar button { min-width: 44px !important; min-height: 44px; }
+  .lp-zoom-bar button:last-child { display: none !important; }
+  .lp-zoom-bar svg { width: 18px; height: 18px; }
+  .lp-drawing { padding: 4px; }
+  .lp-piece-spec-bar { border: 0 !important; border-radius: 0 !important; margin: 0 !important; padding: 8px 14px !important; }
+
+  .db-details-btn { min-height: 44px; display: flex; align-items: center; justify-content: center; gap: 6px; }
+  .db-details-btn[aria-expanded="true"] svg { transform: rotate(180deg); }
+  .cad-canvas-center:not(.db-details-open) .lp-title-sub,
+  .cad-canvas-center:not(.db-details-open) .lp-piece-total-box,
+  .cad-canvas-center:not(.db-details-open) .lp-legend,
+  .cad-canvas-center:not(.db-details-open) .lp-footer,
+  .cad-canvas-center:not(.db-details-open) .lp-info-col,
+  .cad-canvas-center:not(.db-details-open) .db-prod { display: none; }
+
+  /* Cost table: the chosen layout only. The layout cards show what the others cost. */
+  .db-table thead th[scope="col"]:not(:first-child):not(.db-on), .db-table td:not(.db-on) { display: none; }
+  .db-table th, .db-table td { white-space: normal; }
+
+  /* Saved quotes as cards */
+  .db-frame .cad-full-view-palette { padding: 18px 14px; }
+  .tc-history-table, .tc-history-table tbody { display: block; }
+  .tc-history-table thead { display: none; }
+  .tc-history-table tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 12px; padding: 14px 0; border-bottom: 1px solid var(--db-rule); }
+  .tc-history-table td { padding: 0; border: 0; grid-column: 1 / -1; overflow-wrap: anywhere; }
+  .tc-history-table tr:hover td { background: none; }
+  .tc-history-table td:nth-child(8) { order: 1; grid-column: 1; font-size: 22px; }
+  .tc-history-table td:nth-child(10) { order: 2; grid-column: 2; grid-row: 1 / span 2; align-self: center; }
+  .tc-history-table td:nth-child(10) button { min-height: 44px; padding: 0 16px !important; }
+  .tc-history-table td:nth-child(9) { order: 3; grid-column: 1; }
+  .tc-history-table td:nth-child(9)::after { content: " per tag"; }
+  .tc-history-table td:nth-child(5) { order: 4; margin-top: 6px; font-weight: 600; }
+  .tc-history-table td:nth-child(5)::after { content: " tags"; }
+  .tc-history-table td:nth-child(4) { order: 5; }
+  .tc-history-table td:nth-child(4)::before { content: "Tag "; color: #cfdcf0; }
+  .tc-history-table td:nth-child(3) { order: 6; }
+  .tc-history-table td:nth-child(3)::before { content: "Sheet "; color: #cfdcf0; }
+  .tc-history-table td:nth-child(6) { order: 7; }
+  .tc-history-table td:nth-child(7) { order: 8; }
+  .tc-history-table td:nth-child(1) { order: 9; margin-top: 6px; }
+  .tc-history-table td:nth-child(1) div { display: inline; margin-right: 8px; }
+  .tc-history-table td:nth-child(2) { order: 10; }
+  .tc-clear-btn { min-height: 44px; }
+
+  /* Agents, sheets and rates */
+  .cad-full-view-palette .tc-agent-row { gap: 8px; padding: 12px 0; }
+  .cad-full-view-palette .tc-agent-row-name { flex: 1 1 100%; font-size: 16px; }
+  .cad-full-view-palette input { min-height: 44px; font-size: 16px !important; }
+  .cad-full-view-palette .tc-agent-row input { width: 68px; }
+  .cad-full-view-palette .tc-agent-row .tc-agent-del { margin-left: auto; min-width: 44px; min-height: 44px; justify-content: center; opacity: 1; }
+  .cad-full-view-palette .tc-agent-row .tc-agent-del svg { width: 20px; height: 20px; }
+  .cad-full-view-palette .tc-add-btn, .cad-full-view-palette .db-plain-btn { min-height: 44px; }
+  .cad-full-view-palette .tc-agent-add-row { padding-top: 6px; }
+  .cad-full-view-palette .tc-agent-add-row input[type="text"], .cad-full-view-palette .tc-agent-add-row input[type="password"] { flex: 1 1 100%; }
+  .cad-full-view-palette .tc-agent-add-row input[type="number"] { flex: 1 1 70px; }
+  .cad-full-view-palette .tc-agent-add-row .tc-add-btn { flex: 1 1 100%; justify-content: center; }
+  .db-rates table { width: 100%; }
+  .db-rates th, .db-rates td { padding-right: 8px; }
+  .db-rate-box input { width: 88px; }
+  .db-sync-error button { min-height: 44px; }
+}
 
 @media print {
   @page {
@@ -1907,6 +2023,7 @@ html, body {
   .db-choices,
   .db-tools,
   .db-tip,
+  .db-details-btn,
   .db-prod,
   .db-rail,
   .db-cost,

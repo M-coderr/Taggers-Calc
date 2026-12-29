@@ -43,7 +43,7 @@ function _pieceTierLocal(pieceL, pieceW) {
 }
 
 var _DEFAULT_RATES = {
-  printing: { offsetBase: 2000, offsetSlabIncrement: 350, handPerColor: 500 },
+  printing: { offsetBase: 2000, offsetSlabIncrement: 350 },
   lamination: { ratePerSqIn: 0.004 }
 };
 
@@ -1256,12 +1256,13 @@ function computeMultiTagCosts(layout, tagsList, params) {
 
   // Printing cost based on total machine pieces (pulls) run
   var printSlabs = _computeSlabsLocal(totalPieces);
+  var screen = screenTier(r.pieceL || 0, r.pieceW || 0);
   var printingCost = 0;
   if (totalPieces > 0) {
     if (printMethod === "offset") {
       printingCost = rates.printing.offsetBase + (printSlabs - 1) * rates.printing.offsetSlabIncrement;
     } else {
-      printingCost = colors * rates.printing.handPerColor * printSlabs;
+      printingCost = colors * screen.perColor * printSlabs;
     }
   }
 
@@ -1397,6 +1398,7 @@ function computeMultiTagCosts(layout, tagsList, params) {
     pieceAreaSqIn: pieceAreaSqIn,
     laminationCost: laminationCost,
     tier: tier,
+    screen: screen,
     dieSlabs: dieSlabs,
     dieRunningCost: dieRunningCost,
     dieMakingCost: dieMakingCost,
