@@ -4,11 +4,25 @@
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1, user-scalable=no" />
 <title>Coster</title>
-<link rel="stylesheet" href="styles.css?v=2.5.1" />
+<meta name="theme-color" content="#12305c" />
+<meta name="apple-mobile-web-app-title" content="Coster" />
+<link rel="manifest" href="lib/app/manifest.json" />
+<link rel="icon" href="lib/app/icon-192.png" />
+<link rel="apple-touch-icon" href="lib/app/icon-180.png" />
+<link rel="stylesheet" href="styles.css?v=2.5.3" />
+<script>
+// Chrome offers installing before the app has loaded, so keep the offer for the Install button.
+window.addEventListener("beforeinstallprompt", function(e) {
+  if (!window.matchMedia("(max-width: 640px)").matches) return;
+  e.preventDefault();
+  window.installOffer = e;
+  window.dispatchEvent(new Event("installoffer"));
+});
+</script>
 </head>
 <body>
 <div id="root"></div>
-<div id="version-badge" style="position:fixed;bottom:4px;left:4px;background:#1b427a;color:#fff;font:10px monospace;padding:2px 6px;border-radius:3px;z-index:9999;opacity:0.8">v2.5.0</div>
+<div id="version-badge" style="position:fixed;bottom:4px;left:4px;background:#1b427a;color:#fff;font:10px monospace;padding:2px 6px;border-radius:3px;z-index:9999;opacity:0.8">v2.5.1</div>
 
 <script src="lib/react.min.js?v=2.4.0"></script>
 <script src="lib/react-dom.min.js?v=2.4.0"></script>
@@ -239,6 +253,24 @@ function LayoutPreview(props) {
   var [zoom, setZoom] = React.useState(1);
   var [isDragging, setIsDragging] = React.useState(false);
   var drawingRef = React.useRef(null);
+  var svgRef = React.useRef(null);
+  // Phones show only the drawn part, measured after each draw, so it fills the width.
+  var [crop, setCrop] = React.useState(null);
+  React.useLayoutEffect(function() {
+    var svg = svgRef.current;
+    if (!phone || !svg) return;
+    var x1 = Infinity, y1 = Infinity, x2 = -Infinity, y2 = -Infinity;
+    Array.prototype.forEach.call(svg.children, function(el) {
+      if (el.tagName === "defs" || el.classList.contains("lp-back") || el.getAttribute("fill") === "url(#lp-hatch)") return;
+      var b = el.getBBox();
+      if (!b.width && !b.height) return;
+      x1 = Math.min(x1, b.x); y1 = Math.min(y1, b.y); x2 = Math.max(x2, b.x + b.width); y2 = Math.max(y2, b.y + b.height);
+    });
+    if (!(x2 > x1)) return;
+    var h = y2 - y1 + 12, w = Math.max(x2 - x1 + 12, h * 0.9);
+    setCrop([(x1 + x2 - w) / 2, y1 - 6, w, h].map(Math.round).join(" "));
+    // Once per drawing: text measures slightly differently at each size, so repeating could loop forever.
+  }, [phone, props]);
   var panStartRef = React.useRef({ x: 0, y: 0, scrollLeft: 0, scrollTop: 0 });
 
   var handleZoomIn = React.useCallback(function() {
@@ -598,9 +630,12 @@ function LayoutPreview(props) {
   var startOriginY = oY + unusedY / 2;
 
   // Phones drop the empty space beside the sheet, so the drawing fills the width.
-  var cropped = phone && viewMode === "sheet";
-  var viewX = cropped ? Math.max(0, geo.oX - 72) : 0;
-  var viewW = cropped ? Math.min(geo.VB_W - viewX, geo.shW + 120) : geo.VB_W;
+  var viewBox = phone && crop ? crop : "0 0 " + geo.VB_W + " " + geo.VB_H;
+  // Size labels in a drawing this wide: about 11px on a phone, unchanged elsewhere, never past the space they have.
+  function labelSize(size, drawnW, room) {
+    return phone ? Math.max(size, Math.min(11 * (drawnW + 150) / 382, room == null ? Infinity : room)) : size;
+  }
+  var fsSheet = labelSize(geo.fsD, geo.shW);
 
   return (
     <div className={"lp-shell" + (props.isMultiTag ? " lp-combo" : "")}>
@@ -727,10 +762,10 @@ function LayoutPreview(props) {
               // At 100% the whole drawing fits on the screen, however wide the window is.
               width: phone ? zoom * 100 + "%" : "calc(" + zoom + " * min(100%, max(380px, 100vh - 410px) * " + (geo.VB_W / geo.VB_H).toFixed(4) + "))",
               margin: "0 auto",
-              "--print-fit": viewMode === "sheet" && !cropped ? Math.max(1, geo.VB_W / (shW + 120)) : 1,
+              "--print-fit": viewMode === "sheet" && !phone ? Math.max(1, geo.VB_W / (shW + 120)) : 1,
               transition: isDragging ? "none" : "width 0.12s ease-out"
             }}>
-              <svg viewBox={viewX + " 0 " + viewW + " " + geo.VB_H} preserveAspectRatio="xMidYMid meet" className="lp-svg" role="img" aria-label="Die layout">
+              <svg ref={svgRef} viewBox={viewBox} preserveAspectRatio="xMidYMid meet" className="lp-svg" role="img" aria-label="Die layout">
 
               <defs>
                 <pattern id="lp-hatch" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
@@ -738,7 +773,7 @@ function LayoutPreview(props) {
                 </pattern>
               </defs>
 
-              <rect x="0" y="0" width={geo.VB_W} height={geo.VB_H} fill="#f7f6f3" />
+              <rect className="lp-back" x="0" y="0" width={geo.VB_W} height={geo.VB_H} fill="#f7f6f3" />
 
               {viewMode === "sheet" && (
                 <>
@@ -875,6 +910,8 @@ function LayoutPreview(props) {
 
                   var dDimY = oY_die - 14;
                   var dDimX = oX_die + dieBoxW + 18;
+                  var fsDie = labelSize(12, dieBoxW);
+                  var dieSideX = dDimX + (phone ? fsDie * 0.8 : 5);
 
                   return [
                     <g key="single-die-view">
@@ -882,7 +919,7 @@ function LayoutPreview(props) {
                       <rect x={oX_die} y={oY_die} width={dieBoxW} height={dieBoxH} fill="#ffffff" stroke="#2a2a2a" strokeWidth="2.2" />
                       
                       {/* Die Title */}
-                      <text x={oX_die + 4} y={oY_die - 28} fontSize="14" fontWeight="700" fill="#222" fontFamily="'Courier New',monospace">{dieTitle}</text>
+                      <text x={oX_die + 4} y={phone ? dDimY - 8 - fsDie * 1.2 : oY_die - 28} fontSize={phone ? fsDie : 14} fontWeight="700" fill="#222" fontFamily="'Courier New',monospace">{dieTitle}</text>
                       
                       {/* Top Horizontal Dimension */}
                       <line x1={oX_die} y1={oY_die - 2} x2={oX_die} y2={dDimY - 4} stroke="#444" strokeWidth="0.8" />
@@ -890,7 +927,7 @@ function LayoutPreview(props) {
                       <line x1={oX_die - 2} y1={dDimY} x2={oX_die + dieBoxW + 2} y2={dDimY} stroke="#444" strokeWidth="0.8" />
                       <polygon points={oX_die + "," + dDimY + " " + (oX_die + 4) + "," + (dDimY - 1.5) + " " + (oX_die + 4) + "," + (dDimY + 1.5)} fill="#444" />
                       <polygon points={(oX_die + dieBoxW) + "," + dDimY + " " + (oX_die + dieBoxW - 4) + "," + (dDimY - 1.5) + " " + (oX_die + dieBoxW - 4) + "," + (dDimY + 1.5)} fill="#444" />
-                      <text x={oX_die + dieBoxW / 2} y={dDimY - 5} textAnchor="middle" fontSize="12" fontWeight="600" fill="#333" fontFamily="'Courier New',monospace">{lpFmt(dieDisplayW)}"</text>
+                      <text x={oX_die + dieBoxW / 2} y={dDimY - 5} textAnchor="middle" fontSize={fsDie} fontWeight="600" fill="#333" fontFamily="'Courier New',monospace">{lpFmt(dieDisplayW)}"</text>
 
                       {/* Right Vertical Dimension */}
                       <line x1={oX_die + dieBoxW + 2} y1={oY_die} x2={dDimX + 4} y2={oY_die} stroke="#444" strokeWidth="0.8" />
@@ -898,7 +935,7 @@ function LayoutPreview(props) {
                       <line x1={dDimX} y1={oY_die - 2} x2={dDimX} y2={oY_die + dieBoxH + 2} stroke="#444" strokeWidth="0.8" />
                       <polygon points={dDimX + "," + oY_die + " " + (dDimX - 1.5) + "," + (oY_die + 4) + " " + (dDimX + 1.5) + "," + (oY_die + 4)} fill="#444" />
                       <polygon points={dDimX + "," + (oY_die + dieBoxH) + " " + (dDimX - 1.5) + "," + (oY_die + dieBoxH - 4) + " " + (dDimX + 1.5) + "," + (oY_die + dieBoxH - 4)} fill="#444" />
-                      <text x={dDimX + 5} y={oY_die + dieBoxH / 2} textAnchor="start" fontSize="12" fontWeight="600" fill="#333" fontFamily="'Courier New',monospace" dominantBaseline="middle" transform={"rotate(90 " + (dDimX + 5) + " " + (oY_die + dieBoxH / 2) + ")"}>{lpFmt(dieDisplayH)}"</text>
+                      <text x={dieSideX} y={oY_die + dieBoxH / 2} textAnchor={phone ? "middle" : "start"} fontSize={fsDie} fontWeight="600" fill="#333" fontFamily="'Courier New',monospace" dominantBaseline="middle" transform={"rotate(90 " + dieSideX + " " + (oY_die + dieBoxH / 2) + ")"}>{lpFmt(dieDisplayH)}"</text>
 
                       {/* Die Tags */}
                       {dieElements}
@@ -1263,7 +1300,7 @@ function LayoutPreview(props) {
                     <line x1={oX - 2} y1={dimY} x2={oX + shW + 2} y2={dimY} stroke="#444" strokeWidth={geo.swT} />
                     <polygon points={oX + "," + dimY + " " + (oX + 4) + "," + (dimY - 1.5) + " " + (oX + 4) + "," + (dimY + 1.5)} fill="#444" />
                     <polygon points={(oX + shW) + "," + dimY + " " + (oX + shW - 4) + "," + (dimY - 1.5) + " " + (oX + shW - 4) + "," + (dimY + 1.5)} fill="#444" />
-                    <text x={oX + shW / 2} y={dimY - 5} textAnchor="middle" fontSize={geo.fsD} fontWeight="600" fill="#333" fontFamily="'Courier New',monospace">Sheet: {lpFmt(dL)}"</text>
+                    <text x={oX + shW / 2} y={dimY - 5} textAnchor="middle" fontSize={fsSheet} fontWeight="600" fill="#333" fontFamily="'Courier New',monospace">Sheet: {lpFmt(dL)}"</text>
                   </g>
 
                   {/* Right: Sheet Overall Width Dimension */}
@@ -1273,7 +1310,7 @@ function LayoutPreview(props) {
                     <line x1={dimX} y1={oY - 2} x2={dimX} y2={oY + shH + 2} stroke="#444" strokeWidth={geo.swT} />
                     <polygon points={dimX + "," + oY + " " + (dimX - 1.5) + "," + (oY + 4) + " " + (dimX + 1.5) + "," + (oY + 4)} fill="#444" />
                     <polygon points={dimX + "," + (oY + shH) + " " + (dimX - 1.5) + "," + (oY + shH - 4) + " " + (dimX + 1.5) + "," + (oY + shH - 4)} fill="#444" />
-                    <text x={dimX + 10} y={oY + shH / 2} textAnchor="start" fontSize={geo.fsD} fontWeight="600" fill="#333" fontFamily="'Courier New',monospace" dominantBaseline="middle" transform={"rotate(90 " + (dimX + 10) + " " + (oY + shH / 2) + ")"}>Sheet: {lpFmt(dW)}"</text>
+                    <text x={dimX + (phone ? fsSheet * 0.8 : 10)} y={oY + shH / 2} textAnchor={phone ? "middle" : "start"} fontSize={fsSheet} fontWeight="600" fill="#333" fontFamily="'Courier New',monospace" dominantBaseline="middle" transform={"rotate(90 " + (dimX + (phone ? fsSheet * 0.8 : 10)) + " " + (oY + shH / 2) + ")"}>Sheet: {lpFmt(dW)}"</text>
                   </g>
 
                   {/* Left: Segmented Piece Row Heights Chain */}
@@ -1289,6 +1326,7 @@ function LayoutPreview(props) {
                           cumY += rH;
                           var midY = (rY1 + rY2) / 2;
                           var dimColor = rowHItem.isOffcut ? "#d97706" : "#2563eb";
+                          var fsRow = labelSize(Math.max(8, Math.min(11, sc * 0.52)), shW, rH * (rowHItem.isOffcut ? 0.5 : 0.9));
 
                           return (
                             <g key={"dim-row-" + rIdx}>
@@ -1303,11 +1341,11 @@ function LayoutPreview(props) {
                               <line x1={dimLeftX - 3} y1={rY1 + 3} x2={dimLeftX + 3} y2={rY1 - 3} stroke={dimColor} strokeWidth={1.2} />
                               <line x1={dimLeftX - 3} y1={rY2 + 3} x2={dimLeftX + 3} y2={rY2 - 3} stroke={dimColor} strokeWidth={1.2} />
                               {/* Dimension text */}
-                              <text x={dimLeftX - 6} y={rowHItem.isOffcut ? midY - 5 : midY} textAnchor="end" dominantBaseline="central" fontSize={Math.max(8, Math.min(11, sc * 0.52))} fontWeight="700" fill={dimColor} fontFamily="'Courier New',monospace">
+                              <text x={dimLeftX - 6} y={rowHItem.isOffcut ? midY - (phone ? fsRow * 0.5 : 5) : midY} textAnchor="end" dominantBaseline="central" fontSize={fsRow} fontWeight="700" fill={dimColor} fontFamily="'Courier New',monospace">
                                 {lpFmt(rowHItem.inches)}"
                               </text>
                               {rowHItem.isOffcut && (
-                                <text x={dimLeftX - 6} y={midY + 7} textAnchor="end" dominantBaseline="central" fontSize={Math.max(6.5, Math.min(8.5, sc * 0.4))} fontWeight="700" fill="#b45309" fontFamily="sans-serif">
+                                <text x={dimLeftX - 6} y={midY + (phone ? fsRow * 0.5 : 7)} textAnchor="end" dominantBaseline="central" fontSize={phone ? fsRow * 0.8 : Math.max(6.5, Math.min(8.5, sc * 0.4))} fontWeight="700" fill="#b45309" fontFamily="sans-serif">
                                   ✂️ Offcut
                                 </text>
                               )}
@@ -1331,6 +1369,7 @@ function LayoutPreview(props) {
                           cumX += cW;
                           var midX = (cX1 + cX2) / 2;
                           var dimColor = colWItem.isOffcut ? "#d97706" : "#2563eb";
+                          var fsCol = labelSize(Math.max(8, Math.min(11, sc * 0.52)), shW, cW / ((lpFmt(colWItem.inches) + '"').length * 0.65));
 
                           return (
                             <g key={"dim-col-" + cIdx}>
@@ -1345,11 +1384,11 @@ function LayoutPreview(props) {
                               <line x1={cX1 - 3} y1={dimBtmY + 3} x2={cX1 + 3} y2={dimBtmY - 3} stroke={dimColor} strokeWidth={1.2} />
                               <line x1={cX2 - 3} y1={dimBtmY + 3} x2={cX2 + 3} y2={dimBtmY - 3} stroke={dimColor} strokeWidth={1.2} />
                               {/* Dimension text */}
-                              <text x={midX} y={colWItem.isOffcut ? dimBtmY + 8 : dimBtmY + 12} textAnchor="middle" dominantBaseline="hanging" fontSize={Math.max(8, Math.min(11, sc * 0.52))} fontWeight="700" fill={dimColor} fontFamily="'Courier New',monospace">
+                              <text x={midX} y={colWItem.isOffcut ? dimBtmY + 8 : dimBtmY + 12} textAnchor="middle" dominantBaseline="hanging" fontSize={fsCol} fontWeight="700" fill={dimColor} fontFamily="'Courier New',monospace">
                                 {lpFmt(colWItem.inches)}"
                               </text>
                               {colWItem.isOffcut && (
-                                <text x={midX} y={dimBtmY + 20} textAnchor="middle" dominantBaseline="hanging" fontSize={Math.max(6.5, Math.min(8.5, sc * 0.4))} fontWeight="700" fill="#b45309" fontFamily="sans-serif">
+                                <text x={midX} y={dimBtmY + (phone ? 10 + fsCol : 20)} textAnchor="middle" dominantBaseline="hanging" fontSize={phone ? Math.min(fsCol, cW / 5) : Math.max(6.5, Math.min(8.5, sc * 0.4))} fontWeight="700" fill="#b45309" fontFamily="sans-serif">
                                   ✂️ Offcut
                                 </text>
                               )}
@@ -1546,6 +1585,36 @@ function usePhone() {
   return state[0];
 }
 window.usePhone = usePhone;
+
+// Offers to put Coster on the phone's home screen. Hidden once installed or closed.
+function InstallBar() {
+  var phone = usePhone();
+  var offer_state = React.useState(window.installOffer || null);
+  var offer = offer_state[0], setOffer = offer_state[1];
+  var closed_state = React.useState(function() { try { return !!localStorage.getItem("coster-install-closed"); } catch (e) { return false; } });
+  var closed = closed_state[0], setClosed = closed_state[1];
+  React.useEffect(function() {
+    function offered() { setOffer(window.installOffer); }
+    function installed() { window.installOffer = null; setOffer(null); }
+    window.addEventListener("installoffer", offered);
+    window.addEventListener("appinstalled", installed);
+    return function() { window.removeEventListener("installoffer", offered); window.removeEventListener("appinstalled", installed); };
+  }, []);
+  var installedApp = window.navigator.standalone || window.matchMedia("(display-mode: standalone)").matches;
+  var iphone = /iPhone|iPod/.test(navigator.userAgent);
+  if (!phone || closed || installedApp || (!offer && !iphone)) return null;
+  // The browser accepts one answer per offer, and sends a new offer if it can be asked again.
+  function install() { offer.prompt(); window.installOffer = null; setOffer(null); }
+  function close() { try { localStorage.setItem("coster-install-closed", "1"); } catch (e) {} setClosed(true); }
+  return (
+    <div className="db-install">
+      <span>{offer ? "Use Coster as an app" : "To install Coster, tap Share, then Add to Home Screen"}</span>
+      {offer && <button type="button" className="db-install-yes" onClick={install}>Install</button>}
+      <button type="button" onClick={close}>{offer ? "Not now" : "Close"}</button>
+    </div>
+  );
+}
+window.InstallBar = InstallBar;
 
 var MemoLayoutPreview = React.memo(function(props) {
   return <LayoutPreview {...props} />;
@@ -1753,7 +1822,7 @@ function SplashScreen() {
             Coster
           </h1>
           <div className="tc-splash-badge-row">
-            <span className="tc-splash-badge tc-badge-cyan">v2.5.0</span>
+            <span className="tc-splash-badge tc-badge-cyan">v2.5.1</span>
             <span className="tc-splash-badge tc-badge-green">CAD Engine 2.0</span>
             <span className="tc-splash-badge tc-badge-amber">Offline Ready</span>
           </div>
@@ -2787,6 +2856,7 @@ function TagCostingCalculator() {
             <div className="tc-login-field"><label>Password</label><input type="password" placeholder="Enter your password" value={loginPassword} onChange={function(e) { setLoginPassword(e.target.value); }} onKeyDown={function(e) { if (e.key === "Enter") handleLogin(); }} /></div>
             {loginError && <div className="tc-login-error">{loginError}</div>}
             <button className="tc-login-btn" onClick={handleLogin} disabled={loginLoading}>{loginLoading ? "Signing in..." : "Sign In"}</button>
+            <InstallBar />
           </div>
         </div>
       )}
@@ -2811,6 +2881,7 @@ function TagCostingCalculator() {
             <button className="tc-dash-btn db-logout" onClick={handleLogout}><X /> Logout</button>
           </nav>
         </header>
+        <InstallBar />
         {syncError && <div className="db-sync-error" role="alert"><span>Problem with the online data: {syncError}</span><button type="button" onClick={function() { setSyncError(""); }}>Close</button></div>}
         {activeView !== "calculator" && (
           <div className="cad-full-view-palette">
