@@ -777,6 +777,75 @@ function generateAllLayouts(sheetL, sheetW, tagL, tagW, overlapIn, marginIn, ord
     }
   }
 
+  // Shaped tag (outline traced from the artwork): add nested layouts where turning
+  // tags 180 deg fits more on a piece than the plain grid of bounding boxes.
+  var shapeParams = arguments.length > 9 ? arguments[9] : null;
+  var tagShape = shapeParams && shapeParams.tagShape && !shapeParams.flashCut ? shapeParams.tagShape : null;
+  if (tagShape && typeof planShapeNesting === 'function') {
+    try { addNestCandidates(); } catch (e) { console.error('SHAPE NESTING ERROR:', e); }
+  }
+  function addNestCandidates() {
+    var oShape = orientShape(tagShape, tagL, tagW);
+    var plan = planShapeNesting(oShape, tagL, tagW, overlapIn, Math.max(sheetL, sheetW));
+    var shortTag = Math.min(tagL, tagW);
+    var maxN = Math.max(1, Math.min(50, Math.floor(sheetW / shortTag)));
+    var maxM = Math.max(1, Math.min(50, Math.floor(sheetL / shortTag)));
+    for (var ni = 1; ni <= maxN; ni++) {
+      for (var mi = 1; mi <= maxM; mi++) {
+        var pW = sheetW / ni, pL = sheetL / mi;
+        if (!fitsFeed(pL, pW) || !meetsMinSize(pL, pW)) continue;
+        var u = getUsablePiece(pL, pW);
+        var gridBest = Math.max(
+          smartCutAxis(u.usableL, tagL, overlapIn).count * smartCutAxis(u.usableW, tagW, overlapIn).count,
+          smartCutAxis(u.usableL, tagW, overlapIn).count * smartCutAxis(u.usableW, tagL, overlapIn).count
+        );
+        var nest = nestBestInPiece(plan, u.usableL, u.usableW);
+        if (!nest || nest.count <= gridBest) continue;
+        var blocks = nestBlocks(plan, nest, overlapIn);
+        var perPiece = nest.count;
+        var totalPieces = ni * mi;
+        var totalTags = perPiece * totalPieces;
+        var maxInRow = blocks.reduce(function(a, b) { return Math.max(a, b.count); }, 0);
+        candidates.push({
+          TL: tagL, TW: tagW,
+          n: ni, m: mi,
+          pieceL: pL, pieceW: pW,
+          blocks: blocks,
+          isNest: true,
+          nestNote: nestDescription(nest.lattice),
+          tagsRows: blocks.length, tagsCols: maxInRow,
+          tagsPerPieceNominal: perPiece,
+          totalTagsPerSheet: totalTags,
+          reclaimedTags: 0,
+          leftoverL: 0, leftoverW: 0,
+          totalPieces: totalPieces,
+          sheetsNeeded: Math.ceil(orderQty / totalTags),
+          wastePct: 0, utilization: 0,
+          feedMode: feedLabel,
+          tagDesc: 'nest ' + nest.lattice.name + ' ' + ni + 'x' + mi,
+          pieceDesc: lpFmt(pL) + 'x' + lpFmt(pW),
+          balanceScore: 50,
+          optimization: {
+            baseTags: perPiece, addedRows: 0, addedCols: 0,
+            rotAdditions: 0, rotColCount: 0, rotRowCount: 0, cornerCount: 0,
+            finalTags: perPiece, mainRows: blocks.length, mainCols: maxInRow,
+            renderRows: blocks.length, renderCols: maxInRow,
+            balanceScore: 50, hasExtra: false, isTagRotated: false,
+            reclaimedTags: 0, reclaimStrategy: 'none', smartCut: null,
+            nest: { extraTags: perPiece - gridBest, gridTags: gridBest },
+          },
+        });
+      }
+    }
+    // Waste for a shaped tag counts the tag's real area, not its bounding box.
+    var tagArea = (tagShape.fill || 1) * tagL * tagW, sheetArea = sheetL * sheetW;
+    candidates.forEach(function(c) {
+      var util = sheetArea > 0 ? Math.min(100, c.totalTagsPerSheet * tagArea / sheetArea * 100) : 0;
+      c.utilization = util;
+      c.wastePct = Math.max(0, 100 - util);
+    });
+  }
+
   var deduped = [];
   var dedupSeen = {};
   for (var i = 0; i < candidates.length; i++) {

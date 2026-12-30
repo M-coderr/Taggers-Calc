@@ -50,6 +50,7 @@ window.addEventListener("beforeinstallprompt", function(e) {
 <script src="engine/wasteEngine.js?v=2.4.0"></script>
 <script src="engine/costingEngine.js?v=2.5.0"></script>
 <script src="engine/multiTagEngine.js?v=2.5.0"></script>
+<script src="engine/tagShape.js?v=2.6.0"></script>
 <script src="engine/layoutRegressionTests.js?v=2.4.0"></script>
 
 <script type="text/babel" data-presets="react">
@@ -73,6 +74,10 @@ var TAG_STYLE = {
   cornerRadius: 0.0625,
 };
 
+// Outline of the shaped tag being drawn ({ pts, tagL, tagW }), or null for rectangles.
+// Set by LayoutPreview before it draws.
+var ACTIVE_TAG_SHAPE = null;
+
 function renderTagShape(opts) {
   var els = [];
   var tx = opts.x, ty = opts.y, tw = opts.w, th = opts.h;
@@ -82,6 +87,34 @@ function renderTagShape(opts) {
   var sty = opts.style || TAG_STYLE;
   var L = opts.layers;
   var cr = sty.cornerRadius * sc;
+
+  // Shaped tag: draw the outline traced from the artwork instead of a rectangle.
+  var shp = ACTIVE_TAG_SHAPE;
+  if (shp && typeof shapePathD === "function") {
+    var rot = opts.shapeRot;
+    if (rot == null) {
+      // No turn given: the box's long side follows the tag's long side.
+      var boxLong = tw >= th, tagLong = shp.tagL >= shp.tagW;
+      rot = (Math.abs(shp.tagL - shp.tagW) < 1e-6 || boxLong === tagLong) ? 0 : 90;
+    }
+    var sd = shapePathD(shp.pts, tx, ty, tw, th, rot, opts.shapeRot != null && !!opts.transpose);
+    if (L.cut) {
+      els.push(
+        <path key="cut" d={sd}
+          fill={(opts.tagColor && opts.tagColor.fill) || "#fff"}
+          stroke={(opts.tagColor && opts.tagColor.cut) || sty.cutLine.color}
+          strokeWidth={sty.cutLine.width} strokeLinejoin="round" />
+      );
+    }
+    if (opts.showId && opts.id) {
+      els.push(
+        <text key="tid" x={cx} y={cy} textAnchor="middle" dominantBaseline="central"
+          fontSize={opts.idFontSize} fontWeight="600"
+          fill={(opts.tagColor && opts.tagColor.text) || "#555"} fontFamily="'Courier New',monospace">{opts.id}</text>
+      );
+    }
+    return els;
+  }
 
   if (L.bleed && !opts.sharedCut) {
     var bw = tw + 2 * sty.bleedLine.outset * sc;
@@ -217,6 +250,7 @@ function renderTagShape(opts) {
 }
 
 function LayoutPreview(props) {
+  ACTIVE_TAG_SHAPE = props.tagShape || null;
   var viewMode_state = React.useState(props.viewMode || "sheet");
   var viewMode = (props.viewMode !== undefined) ? props.viewMode : viewMode_state[0];
   var setViewMode = props.onViewModeChange || viewMode_state[1];
@@ -424,10 +458,17 @@ function LayoutPreview(props) {
   function blockRemY(b) { return (rotated ? b.gapsRemovedL : b.gapsRemovedW) || 0; }
   // Offset of tag i inside block b along X (alongX) or Y, in drawing units.
   function blockOff(b, isSh, i, alongX, scale, count, pitch) {
+    if (b.nest) return i * pitch;
     var rem = alongX ? blockRemX(b) : blockRemY(b);
     if (isSh || !(rem > 0)) return i * pitch;
     var tagIn = alongX ? (rotated ? b.tagW : b.tagL) : (rotated ? b.tagL : b.tagW);
     return gridOff(i, tagIn * scale, overlap * scale, count, rem);
+  }
+  // Extent of a nested block along the drawing's X (alongX) or Y, in inches.
+  function nestSpan(b, alongX) {
+    var spanL = b.yOffset + (b.rows - 1) * (b.pitchL || 0) + b.tagL;
+    var spanW = b.xOffset + (b.cols - 1) * (b.pitchW || 0) + b.tagW;
+    return alongX === rotated ? spanW : spanL;
   }
   function gridOff(i, tagSz, ovSz, count, removed) {
     if (!(removed > 0) || typeof smartTagOffset !== "function") return i * (tagSz + 2 * ovSz);
@@ -825,7 +866,8 @@ function LayoutPreview(props) {
                       var isSh = blockShared(b);
                       var bSpanX = (rotated ? (b.xOffset + b.cols * (isSh ? b.tagW : b.cutW)) : (b.yOffset + b.rows * (isSh ? b.tagL : b.cutL)));
                       var bSpanY = (rotated ? (b.yOffset + b.rows * (isSh ? b.tagL : b.cutL)) : (b.xOffset + b.cols * (isSh ? b.tagW : b.cutW)));
-                      if (!isSh) { bSpanX -= 2 * overlap + blockRemX(b) * 2 * overlap; bSpanY -= 2 * overlap + blockRemY(b) * 2 * overlap; }
+                      if (b.nest) { bSpanX = nestSpan(b, true); bSpanY = nestSpan(b, false); }
+                      else if (!isSh) { bSpanX -= 2 * overlap + blockRemX(b) * 2 * overlap; bSpanY -= 2 * overlap + blockRemY(b) * 2 * overlap; }
                       if (bSpanX > dieMaxX) dieMaxX = bSpanX;
                       if (bSpanY > dieMaxY) dieMaxY = bSpanY;
                     });
@@ -839,8 +881,8 @@ function LayoutPreview(props) {
                       var bOffY = (rotated ? b.yOffset : b.xOffset) * scDie;
                       var tw = (rotated ? b.tagW : b.tagL) * scDie;
                       var th = (rotated ? b.tagL : b.tagW) * scDie;
-                      var pitchX = (rotated ? (isSh ? b.tagW : b.cutW) : (isSh ? b.tagL : b.cutL)) * scDie;
-                      var pitchY = (rotated ? (isSh ? b.tagL : b.cutL) : (isSh ? b.tagW : b.cutW)) * scDie;
+                      var pitchX = (b.nest ? (rotated ? b.pitchW : b.pitchL) : (rotated ? (isSh ? b.tagW : b.cutW) : (isSh ? b.tagL : b.cutL))) * scDie;
+                      var pitchY = (b.nest ? (rotated ? b.pitchL : b.pitchW) : (rotated ? (isSh ? b.tagL : b.cutL) : (isSh ? b.tagW : b.cutW))) * scDie;
 
                       var loopCols = rotated ? b.cols : b.rows;
                       var loopRows = rotated ? b.rows : b.cols;
@@ -862,7 +904,8 @@ function LayoutPreview(props) {
                                 id: tagId, showId: showId, idFontSize: idFontSize,
                                 tagColor: b.tagColor,
                                 crease: !!b.crease,
-                                sharedCut: isSh
+                                sharedCut: isSh,
+                                shapeRot: b.shapeRot != null ? b.shapeRot : (b.isRotated ? 90 : 0), transpose: rotated
                               })}
                             </g>
                           );
@@ -951,7 +994,8 @@ function LayoutPreview(props) {
                     var isSh = blockShared(b);
                     var bSpanX = (rotated ? (b.xOffset + b.cols * (isSh ? b.tagW : b.cutW)) : (b.yOffset + b.rows * (isSh ? b.tagL : b.cutL)));
                     var bSpanY = (rotated ? (b.yOffset + b.rows * (isSh ? b.tagL : b.cutL)) : (b.xOffset + b.cols * (isSh ? b.tagW : b.cutW)));
-                    if (!isSh) { bSpanX -= 2 * overlap + blockRemX(b) * 2 * overlap; bSpanY -= 2 * overlap + blockRemY(b) * 2 * overlap; }
+                    if (b.nest) { bSpanX = nestSpan(b, true); bSpanY = nestSpan(b, false); }
+                    else if (!isSh) { bSpanX -= 2 * overlap + blockRemX(b) * 2 * overlap; bSpanY -= 2 * overlap + blockRemY(b) * 2 * overlap; }
                     if (bSpanX > dieMaxX) dieMaxX = bSpanX;
                     if (bSpanY > dieMaxY) dieMaxY = bSpanY;
                   });
@@ -988,8 +1032,8 @@ function LayoutPreview(props) {
                         var bOffY = (rotated ? b.yOffset : b.xOffset) * sc;
                         var tw = (rotated ? b.tagW : b.tagL) * sc;
                         var th = (rotated ? b.tagL : b.tagW) * sc;
-                        var pitchX = (rotated ? (isSh ? b.tagW : b.cutW) : (isSh ? b.tagL : b.cutL)) * sc;
-                        var pitchY = (rotated ? (isSh ? b.tagL : b.cutL) : (isSh ? b.tagW : b.cutW)) * sc;
+                        var pitchX = (b.nest ? (rotated ? b.pitchW : b.pitchL) : (rotated ? (isSh ? b.tagW : b.cutW) : (isSh ? b.tagL : b.cutL))) * sc;
+                        var pitchY = (b.nest ? (rotated ? b.pitchL : b.pitchW) : (rotated ? (isSh ? b.tagL : b.cutL) : (isSh ? b.tagW : b.cutW))) * sc;
 
                         var loopCols = rotated ? b.cols : b.rows;
                         var loopRows = rotated ? b.rows : b.cols;
@@ -1012,7 +1056,8 @@ function LayoutPreview(props) {
                                   id: tagId, showId: showId, idFontSize: idFontSize,
                                   tagColor: b.tagColor,
                                   crease: !!b.crease,
-                                  sharedCut: isSh
+                                  sharedCut: isSh,
+                                  shapeRot: b.shapeRot != null ? b.shapeRot : (b.isRotated ? 90 : 0), transpose: rotated
                                 })}
                               </g>
                             );
@@ -1688,6 +1733,68 @@ function CostTable(props) {
   );
 }
 
+// Tag shape: rectangle, or an outline traced from the artwork picture.
+function TagShapeField(props) {
+  var shape = props.shape;
+  var err_state = React.useState(""), err = err_state[0], setErr = err_state[1];
+  var inputRef = React.useRef(null);
+
+  function trace(img, src, name, sensitivity) {
+    var t = traceArtwork(img, sensitivity);
+    if (t.error) { setErr(t.error); props.onChange(null); return; }
+    setErr("");
+    props.onChange(Object.assign(t, { src: src, name: name, img: img, sensitivity: sensitivity }));
+  }
+  function onFile(e) {
+    var f = e.target.files && e.target.files[0];
+    e.target.value = "";
+    if (!f) return;
+    if (!/^image\//.test(f.type)) { setErr("Choose a picture: JPG, PNG or SVG."); return; }
+    var reader = new FileReader();
+    reader.onload = function() {
+      var img = new Image();
+      img.onload = function() { trace(img, reader.result, f.name, 60); };
+      img.onerror = function() { setErr("That picture could not be opened."); };
+      img.src = reader.result;
+    };
+    reader.readAsDataURL(f);
+  }
+  var outline = shape && shape.pts ? shapePathD(shape.pts, shape.inImage.x * 100, shape.inImage.y * 100, shape.inImage.w * 100, shape.inImage.h * 100, 0, false) : "";
+  return (
+    <div className="tc-field" role="group" aria-label="Tag shape">
+      <span className="tc-field-label">Tag shape</span>
+      <div className="tc-choice-row" style={{ marginBottom: 0 }}>
+        <div className={"tc-choice" + (!shape ? " tc-choice-active" : "")} onClick={function() { setErr(""); props.onChange(null); }}>Rectangle</div>
+        <div className={"tc-choice" + (shape ? " tc-choice-active" : "")} onClick={function() { inputRef.current && inputRef.current.click(); }}>{shape ? "Change artwork" : "From artwork"}</div>
+      </div>
+      <input ref={inputRef} type="file" accept="image/*,.svg" hidden onChange={onFile} />
+      {err && <span className="tc-field-hint tc-shape-err" role="alert">{err}</span>}
+      {shape && (
+        <div className="tc-shape">
+          <svg viewBox="0 0 100 100" preserveAspectRatio="none" className="tc-shape-pic" role="img" aria-label="Traced tag outline over the artwork"
+            style={{ aspectRatio: (shape.img.naturalWidth || 1) + " / " + (shape.img.naturalHeight || 1) }}>
+            <image href={shape.src} x="0" y="0" width="100" height="100" preserveAspectRatio="none" />
+            <path d={outline} fill="rgba(255,194,71,0.18)" stroke="#e53935" strokeWidth="0.8" vectorEffect="non-scaling-stroke" />
+          </svg>
+          <div className="tc-shape-side">
+            <span className="tc-field-hint">
+              {shape.isRect
+                ? "This outline is a rectangle, so it is costed as one."
+                : "Red line: the die outline found in " + shape.name + ". It is stretched to the length × width above, so type them from the artwork."}
+            </span>
+            <label className="tc-shape-sens">
+              <span>Sensitivity</span>
+              <input type="range" min="1" max="99" value={shape.sensitivity}
+                onChange={function(e) { trace(shape.img, shape.src, shape.name, Number(e.target.value)); }} />
+            </label>
+            <span className="tc-field-hint">Move it if the red line misses the tag's edge.</span>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
 function SplashScreen() {
   var stages = [
     { pct: 22, label: "Initializing Nesting CAD Engine..." },
@@ -1876,6 +1983,14 @@ function TagCostingCalculator() {
   var cutMethod_state = useState("die");
   var cutMethod = cutMethod_state[0], setCutMethod = cutMethod_state[1];
   var isFlash = jobMode === "single" && cutMethod === "flash";
+  var tagShape_state = useState(null);
+  var tagShape = tagShape_state[0], setTagShape = tagShape_state[1];
+  // The shape used for nesting and drawing: single-tag die jobs only, not plain rectangles.
+  var activeShape = jobMode === "single" && !isFlash && tagShape && !tagShape.isRect ? tagShape : null;
+  var previewShape = useMemo(function() {
+    if (!activeShape || !(Number(tagL) > 0 && Number(tagW) > 0)) return null;
+    return { pts: orientShape(activeShape, Number(tagL), Number(tagW)).pts, tagL: Number(tagL), tagW: Number(tagW) };
+  }, [activeShape, tagL, tagW]);
   var multiTags_state = useState([
     { id: "t1", name: "Tag 1", l: 3.25, w: 3.75, qty: 866, crease: false },
     { id: "t2", name: "Tag 2", l: 2.5, w: 3.75, qty: 10000, crease: false },
@@ -2174,6 +2289,8 @@ function TagCostingCalculator() {
   var calc = calc_state[0], setCalc = calc_state[1];
 
   var suggestedLayout = useMemo(function() {
+    // Size tips assume rectangles; a shaped tag's size comes from its artwork.
+    if (activeShape) return null;
     if (!hasCalculated || !layoutCandidates || layoutCandidates.length === 0) return null;
     // Compare against the highest-yield layout (index 0 is now the lowest-cost one).
     var best = layoutCandidates.reduce(function(a, c) { return c.totalTagsPerSheet > a.totalTagsPerSheet ? c : a; }, layoutCandidates[0]);
@@ -2193,7 +2310,7 @@ function TagCostingCalculator() {
       }
     } catch (e) {}
     return null;
-  }, [hasCalculated, layoutCandidates, sheetL, sheetW, tagL, tagW, cuttingOverlapMM, insideMarginMM, orderQty, feedOffsetL, feedOffsetW, feedHandL, feedHandW, printMethod, isFlash]);
+  }, [activeShape, hasCalculated, layoutCandidates, sheetL, sheetW, tagL, tagW, cuttingOverlapMM, insideMarginMM, orderQty, feedOffsetL, feedOffsetW, feedHandL, feedHandW, printMethod, isFlash]);
 
   // Reset calculation state whenever ANY input parameter changes
   useEffect(function() {
@@ -2202,7 +2319,7 @@ function TagCostingCalculator() {
     setCalc(null);
     setAltIdx(0);
   }, [
-    jobMode, multiTags, removeSameTagBleed, cutMethod,
+    jobMode, multiTags, removeSameTagBleed, cutMethod, activeShape,
     sheetL, sheetW, sheetRate, selectedSheetId, tagL, tagW, cuttingOverlapMM, insideMarginMM,
     printMethod, colors, lamination, repeatDie, foil, foilL, foilW, emboss, embossL, embossW, orderQty, marginPct, marginMode, effectiveMarginPct, transport,
     feedOffsetL, feedOffsetW, feedHandL, feedHandW, overridePieces, manualPiecesPerSheet, rates
@@ -2221,6 +2338,7 @@ function TagCostingCalculator() {
       feedOffsetL: feedOffsetL, feedOffsetW: feedOffsetW, feedHandL: feedHandL, feedHandW: feedHandW, repeatDie: repeatDie,
       foil: foil, foilL: foilL, foilW: foilW, emboss: emboss, embossL: embossL, embossW: embossW,
       flashCut: isFlash,
+      tagShape: activeShape,
     };
   }
 
@@ -2338,7 +2456,7 @@ function TagCostingCalculator() {
               var made = (res.calcResult.itemizedTags || []).find(function(it) { return it.tagIndex === ti; });
               return (t.name || "Tag") + ": " + t.l + "x" + t.w + '"' + (made ? " (" + made.slots + " UP)" : "");
             }).join(", ") + ")")
-          : (tagL + '" × ' + tagW + '"'),
+          : (tagL + '" × ' + tagW + '"' + (activeShape ? " shaped (" + activeShape.name + ")" : "")),
         orderQty: jobQty,
         printMethod: printMethod === "offset" ? "Offset" : ("Screen (" + colors + " col)"),
         lamination: finishingParts.join(" / "),
@@ -2412,7 +2530,7 @@ function TagCostingCalculator() {
       "🏷️ *TAG COSTING & ORDER FORM*",
       "----------------------------------",
       "📄 *Sheet*: " + sheetName,
-      "📐 *Tag Size*: " + tagL + '" × ' + tagW + '"',
+      "📐 *Tag Size*: " + tagL + '" × ' + tagW + '"' + (activeShape ? " (shaped, from artwork)" : ""),
       "📦 *Order Quantity*: " + num(orderQty, 0) + " tags",
       "🎨 *Printing*: " + printStr,
       "✨ *Finishing*: " + (finishes.length > 0 ? finishes.join(", ") : "Standard"),
@@ -3033,6 +3151,7 @@ function TagCostingCalculator() {
                     removeSameTagBleed={removeSameTagBleed}
                     flashCut={isFlash}
                     selectedC={displayCandidate}
+                    tagShape={jobMode === "single" ? previewShape : null}
                     sheetLength={sheetL} sheetWidth={sheetW}
                     pieceLength={displayCandidate ? displayCandidate.pieceL : (calc ? calc.pieceL : sheetL)}
                     pieceWidth={displayCandidate ? displayCandidate.pieceW : (calc ? calc.pieceW : sheetW)}
@@ -3157,13 +3276,16 @@ function TagCostingCalculator() {
                   <Field label="Tag length"><NumberInput value={tagL} onChange={setTagL} suffix="in" /></Field>
                   <Field label="Tag width"><NumberInput value={tagW} onChange={setTagW} suffix="in" /></Field>
                 </div>
+                <TagShapeField shape={tagShape} onChange={function(t) { setTagShape(t); if (t && !t.isRect) setCutMethod("die"); }} />
                 <Field label="Cutting">
                   <div className="tc-choice-row" style={{ marginBottom: 0 }}>
                     <div className={"tc-choice" + (cutMethod === "die" ? " tc-choice-active" : "")} onClick={function() { setCutMethod("die"); }}>Die punch</div>
-                    <div className={"tc-choice" + (cutMethod === "flash" ? " tc-choice-active" : "")} onClick={function() { setCutMethod("flash"); }}>Flash cut</div>
+                    <div className={"tc-choice" + (cutMethod === "flash" ? " tc-choice-active" : "") + (tagShape && !tagShape.isRect ? " tc-choice-off" : "")} aria-disabled={!!(tagShape && !tagShape.isRect)} title={tagShape && !tagShape.isRect ? "A shaped tag needs a die" : undefined} onClick={function() { if (!(tagShape && !tagShape.isRect)) setCutMethod("flash"); }}>Flash cut</div>
                   </div>
-                  {(isFlash || !phone) && <span className="tc-field-hint">
-                    {isFlash
+                  {(isFlash || !phone || activeShape) && <span className="tc-field-hint">
+                    {activeShape
+                      ? "Shaped tag: die punch only. Tags may be turned 180° to fit more on each piece."
+                      : isFlash
                       ? "Square corners, no gap between tags, no die." + (isOwner ? " " + inr(rates.flashCut) + " per started 1,000 sheets instead of die charges." : "")
                       : "Normal die. If a few gaps between tags are removed to fit an extra row/column, the layout shows it."}
                   </span>}
@@ -3300,8 +3422,11 @@ function TagCostingCalculator() {
                   var gaps = (sm.gapsRemovedL || 0) + (sm.gapsRemovedW || 0);
                   return <div className="tc-auto-note" style={{ color: "#ffc247" }}><Scissors /> Smart common cut: removed <strong>{gaps} gap{gaps === 1 ? "" : "s"}</strong> between same tags per piece to fit <strong>+{sm.extraTags} tags/piece</strong> ({sm.baseRows} × {sm.baseCols} → {displayCandidate.tagsRows} × {displayCandidate.tagsCols}).</div>;
                 })()}
+                {displayCandidate && displayCandidate.isNest && (
+                  <div className="tc-auto-note" style={{ color: "#ffc247" }}><Scissors /> Shaped tags nested: <strong>{displayCandidate.nestNote}</strong> to fit <strong>+{displayCandidate.optimization.nest.extraTags} tags/piece</strong> ({displayCandidate.optimization.nest.gridTags} → {displayCandidate.tagsPerPieceNominal}) compared with a plain grid.</div>
+                )}
                 {calc && !calc.isMultiTag && (<>
-                  <div className="tc-auto-note db-fine"><Info /> {sheetIsWhole ? <>Sheet is printed whole, not cut. It holds </> : <>Sheet cut into <strong>{num(calc.n,0)} x {num(calc.m,0)} = {num(calc.autoPiecesPerSheet, 0)} pieces</strong> ({num(calc.pieceL)}" x {num(calc.pieceW)}" each, to fit the {printMethod} machine). Each piece holds{" "}</>}<strong>{num(calc.tagsRows,0)} x {num(calc.tagsCols,0)} = {num(calc.tagsPerPieceNominal,0)} tags</strong>{calc.reclaimedTagsPerPiece > 0 ? <span> + <strong style={{color:"#ffc247"}}>{calc.reclaimedTagsPerPiece} reclaimed</strong> = <strong>{calc.tagsPerPieceNominal + calc.reclaimedTagsPerPiece}</strong> tags/piece</span> : ""}{sheetIsWhole ? "." : " - " + num(calc.totalTagsPerSheet,0) + " tags/sheet total."}</div>
+                  <div className="tc-auto-note db-fine"><Info /> {sheetIsWhole ? <>Sheet is printed whole, not cut. It holds </> : <>Sheet cut into <strong>{num(calc.n,0)} x {num(calc.m,0)} = {num(calc.autoPiecesPerSheet, 0)} pieces</strong> ({num(calc.pieceL)}" x {num(calc.pieceW)}" each, to fit the {printMethod} machine). Each piece holds{" "}</>}<strong>{displayCandidate && displayCandidate.isNest ? num(calc.tagsPerPieceNominal,0) + " shaped tags" : num(calc.tagsRows,0) + " x " + num(calc.tagsCols,0) + " = " + num(calc.tagsPerPieceNominal,0) + " tags"}</strong>{calc.reclaimedTagsPerPiece > 0 ? <span> + <strong style={{color:"#ffc247"}}>{calc.reclaimedTagsPerPiece} reclaimed</strong> = <strong>{calc.tagsPerPieceNominal + calc.reclaimedTagsPerPiece}</strong> tags/piece</span> : ""}{sheetIsWhole ? "." : " - " + num(calc.totalTagsPerSheet,0) + " tags/sheet total."}</div>
                   <div className="tc-field-hint db-fine" style={{ marginBottom: 10 }}>Inlap left over per piece: {num(calc.leftoverL)}" x {num(calc.leftoverW)}" (minimum required: {num(2*calc.marginIn)}" x {num(2*calc.marginIn)}"){printMethod === "offset" ? " - strip reclaiming available for screen print only" : ""}</div>
                 </>)}
                 {calc && calc.isMultiTag && (<>
