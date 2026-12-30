@@ -3229,6 +3229,15 @@ function TagCostingCalculator() {
                   </div>
                 )}
 
+                {displayCandidate && !displayCandidate.isMultiTag && (function() {
+                  var sm = displayCandidate.optimization && displayCandidate.optimization.smartCut;
+                  var gapMm = Math.round((calc ? calc.overlapIn : mm2in(cuttingOverlapMM || 0)) * 2 * 25.4 * 10) / 10;
+                  var text = isFlash ? "Flash cut: tags are cut edge to edge."
+                    : sm ? "Common cut used: some neighbouring tags share one cut line (" + ((sm.gapsRemovedL || 0) + (sm.gapsRemovedW || 0)) + " gaps removed per piece)."
+                    : "No common cut: every tag is cut on its own, " + gapMm + " mm gap between tags.";
+                  return <div className="tc-auto-note" role="note"><Scissors /> {text}</div>;
+                })()}
+
                 {displayCandidate && phone && (
                   <button type="button" className="db-plain-btn db-details-btn" aria-expanded={showDetails} onClick={function() { setShowDetails(!showDetails); }}>
                     <ChevronDown size={16} /> {showDetails ? "Hide" : "Show"} production details
