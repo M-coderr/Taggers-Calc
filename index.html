@@ -9,7 +9,7 @@
 <link rel="manifest" href="lib/app/manifest.json" />
 <link rel="icon" href="lib/app/icon-192.png" />
 <link rel="apple-touch-icon" href="lib/app/icon-180.png" />
-<link rel="stylesheet" href="styles.css?v=2.5.4" />
+<link rel="stylesheet" href="styles.css?v=2.5.7" />
 <script>
 // Chrome offers installing before the app has loaded, so keep the offer for the Install button.
 window.addEventListener("beforeinstallprompt", function(e) {
@@ -22,7 +22,7 @@ window.addEventListener("beforeinstallprompt", function(e) {
 </head>
 <body>
 <div id="root"></div>
-<div id="version-badge" style="position:fixed;bottom:4px;left:4px;background:#1b427a;color:#fff;font:10px monospace;padding:2px 6px;border-radius:3px;z-index:9999;opacity:0.8">v2.5.2</div>
+<div id="version-badge" style="position:fixed;bottom:4px;left:4px;background:#1b427a;color:#fff;font:10px monospace;padding:2px 6px;border-radius:3px;z-index:9999;opacity:0.8">v2.5.3</div>
 
 <script src="lib/react.min.js?v=2.4.0"></script>
 <script src="lib/react-dom.min.js?v=2.4.0"></script>
@@ -1403,84 +1403,6 @@ function LayoutPreview(props) {
 
             </svg>
             </div>
-
-            {/* Floating Zoom HUD in Viewport */}
-            <div className="lp-zoom-hud" style={{
-              position: "sticky",
-              bottom: 12,
-              right: 12,
-              marginLeft: "auto",
-              width: "fit-content",
-              zIndex: 30,
-              display: "flex",
-              alignItems: "center",
-              gap: 3,
-              background: "rgba(10, 34, 68, 0.9)",
-              backdropFilter: "blur(6px)",
-              padding: "4px 8px",
-              borderRadius: 6,
-              border: "1px solid rgba(255, 255, 255, 0.2)",
-              boxShadow: "0 6px 16px rgba(0,0,0,0.6)"
-            }}>
-              <button
-                type="button"
-                onClick={handleZoomOut}
-                disabled={zoom <= 0.5}
-                style={{
-                  background: "none", border: "none",
-                  color: zoom <= 0.5 ? "#475569" : "#e2e8f0",
-                  cursor: zoom <= 0.5 ? "default" : "pointer",
-                  padding: "2px 7px", fontSize: 14, fontWeight: 700, borderRadius: 3,
-                  display: "flex", alignItems: "center", justifyContent: "center"
-                }}
-                title="Zoom Out (-25%)"
-              >
-                <Minus size={13} />
-              </button>
-              <button
-                type="button"
-                onClick={handleZoomReset}
-                style={{
-                  background: "rgba(255, 194, 71, 0.15)",
-                  border: "1px solid rgba(255, 194, 71, 0.35)",
-                  borderRadius: 4, color: "#ffc247",
-                  cursor: "pointer", padding: "2px 8px",
-                  fontSize: 14, fontFamily: "inherit",
-                  fontWeight: 700, minWidth: 48, textAlign: "center"
-                }}
-                title="Click to Reset Zoom (100%)"
-              >
-                {Math.round(zoom * 100)}%
-              </button>
-              <button
-                type="button"
-                onClick={handleZoomIn}
-                disabled={zoom >= 3}
-                style={{
-                  background: "none", border: "none",
-                  color: zoom >= 3 ? "#475569" : "#e2e8f0",
-                  cursor: zoom >= 3 ? "default" : "pointer",
-                  padding: "2px 7px", fontSize: 14, fontWeight: 700, borderRadius: 3,
-                  display: "flex", alignItems: "center", justifyContent: "center"
-                }}
-                title="Zoom In (+25%)"
-              >
-                <Plus size={13} />
-              </button>
-              <button
-                type="button"
-                onClick={handleZoomReset}
-                style={{
-                  background: "none", border: "none",
-                  borderLeft: "1px solid rgba(255,255,255,0.18)",
-                  color: "#94a3b8", cursor: "pointer",
-                  padding: "2px 8px", fontSize: 14, fontWeight: 600
-                }}
-                title="Fit to View (100%)"
-              >
-                Fit
-              </button>
-            </div>
           </div>
           <div className="lp-legend">
             {props.isMultiTag && props.multiTagsList && props.multiTagsList.map(function(t, ti) {
@@ -1822,7 +1744,7 @@ function SplashScreen() {
             Coster
           </h1>
           <div className="tc-splash-badge-row">
-            <span className="tc-splash-badge tc-badge-cyan">v2.5.2</span>
+            <span className="tc-splash-badge tc-badge-cyan">v2.5.3</span>
             <span className="tc-splash-badge tc-badge-green">CAD Engine 2.0</span>
             <span className="tc-splash-badge tc-badge-amber">Offline Ready</span>
           </div>
@@ -1925,6 +1847,8 @@ function TagCostingCalculator() {
   var selectedSheetId = selectedSheetId_state[0], setSelectedSheetId = selectedSheetId_state[1];
   var newSheetNumber_state = useState("");
   var newSheetNumber = newSheetNumber_state[0], setNewSheetNumber = newSheetNumber_state[1];
+  var sheetNote_state = useState("");
+  var sheetNote = sheetNote_state[0], setSheetNote = sheetNote_state[1];
   var newSheetL_state = useState(PAPER_DEFAULTS.sheetL);
   var newSheetL = newSheetL_state[0], setNewSheetL = newSheetL_state[1];
   var newSheetW_state = useState(PAPER_DEFAULTS.sheetW);
@@ -2169,9 +2093,16 @@ function TagCostingCalculator() {
         onChange={function(e) { var o = {}; o[key] = e.target.value; setRateDraft(Object.assign({}, rateDraft, o)); setRateNote(""); }} /></span>
     );
   }
+  // One named number box on the Sheet catalogue page
+  function sheetBox(label, value, onValue, whose) {
+    return <label className="db-sheet-box"><span className="db-cell-label">{label}</span><input type="number" min="0" step="any" inputMode="decimal" aria-label={whose + ", " + label} value={value} onChange={function(e) { onValue(e.target.value); }} /></label>;
+  }
   function addSheet() {
     var number = newSheetNumber.trim();
-    if (!number) return;
+    if (!number) { setSheetNote("Type a sheet number first."); return; }
+    if (sheetCatalogue.some(function(s) { return String(s.number).trim().toLowerCase() === number.toLowerCase(); })) { setSheetNote("Sheet " + number + " is already in the list."); return; }
+    if (!(Number(newSheetL) > 0) || !(Number(newSheetW) > 0) || String(newSheetRate).trim() === "" || !(Number(newSheetRate) >= 0)) { setSheetNote("Length and width must be more than 0, and the rate can't be empty."); return; }
+    setSheetNote("");
     var id = Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
     var added = { id: id, number: number, l: Number(newSheetL) || 0, w: Number(newSheetW) || 0, rate: Number(newSheetRate) || 0 };
     FB.addSheet(added).catch(function(e) { setSyncError(e.message); });
@@ -2522,26 +2453,13 @@ function TagCostingCalculator() {
     } catch(e) {}
   }
 
-  function handleShareHistoryItemWhatsApp(item) {
-    var lines = [
-      "🏷️ *TAG COSTING & ORDER FORM*",
-      "----------------------------------",
-      "📄 *Sheet*: " + item.sheet,
-      "📐 *Tag Size*: " + item.tagSize,
-      "📦 *Order Quantity*: " + num(item.orderQty, 0) + " tags",
-      "🎨 *Printing*: " + item.printMethod,
-      "✨ *Finishing*: " + item.lamination,
-      "----------------------------------",
-      "💰 *PRICING*:",
-      "• *Price Per Tag*: " + inr(item.pricePerTag) + " / tag",
-      "• *Total Order Price*: " + inr(item.sellingPrice),
-      "----------------------------------",
-      "👤 *Quoted By*: " + item.userName + " (" + item.userRole + ")",
-      "📅 *Date*: " + item.date + " " + item.time
-    ];
-    var url = "https://api.whatsapp.com/send?text=" + encodeURIComponent(lines.join("\n"));
-    window.open(url, "_blank");
+  async function handleShareHistoryItemWhatsApp(item) {
+    shareTicket(await renderTicketCanvas(item), item.orderQty);
   }
+
+  // What the share did, when the phone's own share menu is not used
+  var shareNote_state = useState(null);
+  var shareNote = shareNote_state[0], setShareNote = shareNote_state[1];
 
   var ticketImage_state = useState(null);
   var ticketImage = ticketImage_state[0], setTicketImage = ticketImage_state[1];
@@ -2557,13 +2475,14 @@ function TagCostingCalculator() {
     ? multiTags.reduce(function(sum, t) { return sum + (t.qty != null ? Number(t.qty) || 0 : 5000); }, 0)
     : orderQty;
 
-  function renderTicketCanvas() {
+  // The order card as a picture: the job on screen, or a saved quote from the history.
+  function renderTicketCanvas(saved) {
     return new Promise(function(resolve) {
-      if (!calc) { resolve(null); return; }
+      if (!saved && !calc) { resolve(null); return; }
       var FONT = '"Segoe UI", system-ui, -apple-system, Roboto, Arial, sans-serif';
       var NAVY = "#12305c", RULE = "#3d5f94", SOFT = "#cfdcf0", WHITE = "#ffffff", AMBER = "#ffc247";
       var width = 600, frame = 16, left = 44, right = width - 44, valueX = 200;
-      var isCombo = !!(calc.isMultiTag && calc.itemizedTags);
+      var isCombo = !saved && !!(calc.isMultiTag && calc.itemizedTags);
 
       var canvas = document.createElement("canvas");
       var ctx = canvas.getContext("2d");
@@ -2602,7 +2521,13 @@ function TagCostingCalculator() {
       else if (repeatDie) finishes.push("Repeat die");
       else finishes.push("New die");
 
-      var specs = [
+      var savedTags = saved && saved.isMultiTag ? String(saved.tagSize).replace(/^Combo \(/, "").replace(/\)$/, "").split(", ") : null;
+      var specs = saved ? [
+        ["Sheet", saved.sheet],
+        [savedTags ? "Tags on die" : "Tag size", savedTags || saved.tagSize],
+        ["Printing", saved.printMethod],
+        ["Finishing", saved.lamination]
+      ] : [
         ["Sheet", selectedSheet ? String(selectedSheet.number) : (sheetL + '" × ' + sheetW + '"')],
         isCombo
           ? ["Die", calc.itemizedTags.length + " designs on one die, " + calc.totalSlots + " UP"]
@@ -2611,7 +2536,9 @@ function TagCostingCalculator() {
         ["Finishing", finishes.join(", ")]
       ];
       font(600, 17);
-      specs.forEach(function(s) { s.push(wrap(s[1], right - valueX)); });
+      specs.forEach(function(s) {
+        s.push([].concat(s[1] == null || s[1] === "" ? "-" : s[1]).reduce(function(all, part) { return all.concat(wrap(part, right - valueX)); }, []));
+      });
 
       var specsH = specs.reduce(function(h, s) { return h + 22 + s[2].length * 23; }, 0);
       var tagsH = isCombo ? 54 + calc.itemizedTags.length * 36 : 0;
@@ -2633,8 +2560,8 @@ function TagCostingCalculator() {
 
       var dateStr = new Date().toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" });
       put("Coster", left, 54, 600, 16, SOFT);
-      put(dateStr, right, 54, 400, 15, SOFT, "right");
-      put(num(isCombo ? calc.totalTags : jobQty, 0) + (isCombo ? " tags made" : " tags"), left, 108, 700, 42, WHITE, "left", right - left);
+      put(saved ? saved.date : dateStr, right, 54, 400, 15, SOFT, "right");
+      put(num(saved ? saved.orderQty : isCombo ? calc.totalTags : jobQty, 0) + (isCombo ? " tags made" : " tags"), left, 108, 700, 42, WHITE, "left", right - left);
 
       var y = 142;
       specs.forEach(function(s) {
@@ -2673,12 +2600,12 @@ function TagCostingCalculator() {
         put("Total order price", left, priceY + 34, 600, 16, NAVY);
         put(inr(calc.sellingPrice), left, priceY + 82, 700, 42, NAVY, "left", right - left);
       } else {
-        put("Price per tag", left, priceY + 34, 600, 16, NAVY);
-        put(inr(calc.pricePerTag), left, priceY + 82, 700, 42, NAVY, "left", 220);
+        put(savedTags ? "Average per tag" : "Price per tag", left, priceY + 34, 600, 16, NAVY);
+        put(inr(saved ? saved.pricePerTag : calc.pricePerTag), left, priceY + 82, 700, 42, NAVY, "left", 220);
         put("Total order price", right, priceY + 34, 600, 16, NAVY, "right");
-        put(inr(calc.sellingPrice), right, priceY + 80, 700, 28, NAVY, "right", 250);
+        put(inr(saved ? saved.sellingPrice : calc.sellingPrice), right, priceY + 80, 700, 28, NAVY, "right", 250);
       }
-      put("Quoted by " + (session ? session.name : "Owner"), left, priceY + priceH + 29, 400, 15, SOFT, "left", right - left);
+      put("Quoted by " + (saved ? saved.userName : session ? session.name : "Owner"), left, priceY + priceH + 29, 400, 15, SOFT, "left", right - left);
 
       canvas.toBlob(function(blob) {
         resolve({ dataUrl: canvas.toDataURL("image/png"), blob: blob });
@@ -2696,46 +2623,45 @@ function TagCostingCalculator() {
     setGeneratingImage(false);
   }
 
-  async function handleDownloadTicketPng() {
-    var imgRes = await renderTicketCanvas();
-    if (!imgRes || !imgRes.dataUrl) return;
+  function downloadTicket(imgRes, qty) {
     var a = document.createElement("a");
     a.href = imgRes.dataUrl;
-    a.download = "Order_Ticket_" + jobQty + "_tags.png";
+    a.download = "Order_Ticket_" + qty + "_tags.png";
     document.body.appendChild(a);
     a.click();
     document.body.removeChild(a);
   }
 
-  async function handleShareWhatsAppImage() {
-    try {
-      var imgRes = await renderTicketCanvas();
-      if (!imgRes || !imgRes.blob) return;
-      var file = new File([imgRes.blob], "Order_Ticket_" + jobQty + "_tags.png", { type: "image/png" });
+  async function handleDownloadTicketPng() {
+    var imgRes = await renderTicketCanvas();
+    if (imgRes && imgRes.dataUrl) downloadTicket(imgRes, jobQty);
+  }
 
-      if (navigator.share && navigator.canShare && navigator.canShare({ files: [file] })) {
-        await navigator.share({
-          files: [file],
-          title: "Tag Order Ticket"
-        });
-      } else {
-        try {
-          if (navigator.clipboard && window.ClipboardItem) {
-            await navigator.clipboard.write([new ClipboardItem({ "image/png": imgRes.blob })]);
-          }
-        } catch(e) {}
-        var a = document.createElement("a");
-        a.href = imgRes.dataUrl;
-        a.download = "Order_Ticket_" + jobQty + "_tags.png";
-        document.body.appendChild(a);
-        a.click();
-        document.body.removeChild(a);
-
-        window.open("https://api.whatsapp.com/send", "_blank");
+  // Phones: the share menu takes the picture straight to WhatsApp.
+  // Computers: WhatsApp links cannot carry a picture, so it is copied, ready to paste in the chat.
+  async function shareTicket(imgRes, qty) {
+    if (!imgRes || !imgRes.blob) return;
+    setShareNote(null);
+    if (window.matchMedia("(pointer: coarse)").matches) {
+      var file = new File([imgRes.blob], "Order_Ticket_" + qty + "_tags.png", { type: "image/png" });
+      try {
+        if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], title: "Tag Order Ticket" }); return; }
+      } catch(e) {
+        if (e.name === "AbortError" || e.name === "InvalidStateError") return; // closed the menu, or it is already open
       }
-    } catch(e) {
-      console.error(e);
+    } else {
+      try {
+        await navigator.clipboard.write([new ClipboardItem({ "image/png": imgRes.blob })]);
+        setShareNote("Picture copied. Open the chat in WhatsApp and press Ctrl+V.");
+        return;
+      } catch(e) {}
     }
+    downloadTicket(imgRes, qty);
+    setShareNote("Picture downloaded. Attach it to the chat in WhatsApp.");
+  }
+
+  async function handleShareWhatsAppImage() {
+    shareTicket(await renderTicketCanvas(), jobQty);
   }
 
   async function handleCopyTicketImage() {
@@ -2854,7 +2780,7 @@ function TagCostingCalculator() {
             <div className="tc-login-sub">Sign in to continue</div>
             <div className="tc-login-field"><label>Username</label><input type="text" placeholder="Enter your username" value={loginUsername} onChange={function(e) { setLoginUsername(e.target.value); }} onKeyDown={function(e) { if (e.key === "Enter") handleLogin(); }} autoFocus /></div>
             <div className="tc-login-field"><label>Password</label><input type="password" placeholder="Enter your password" value={loginPassword} onChange={function(e) { setLoginPassword(e.target.value); }} onKeyDown={function(e) { if (e.key === "Enter") handleLogin(); }} /></div>
-            {loginError && <div className="tc-login-error">{loginError}</div>}
+            {loginError && <div className="tc-login-error" role="alert">{loginError}</div>}
             <button className="tc-login-btn" onClick={handleLogin} disabled={loginLoading}>{loginLoading ? "Signing in..." : "Sign In"}</button>
             <InstallBar />
           </div>
@@ -2887,25 +2813,28 @@ function TagCostingCalculator() {
           <div className="cad-full-view-palette">
             {isOwner && ownerView === "sheets" && (<>
               <div className="tc-section-title"><Layers /> Sheet catalogue</div>
-              <div className="tc-field-hint" style={{ marginBottom: 10 }}>Agents pick a sheet by number only - size and rate are pulled from here automatically.</div>
-              {sheetCatalogue.length === 0 && <div className="tc-agent-empty">No sheets yet - add one below.</div>}
-              {sheetCatalogue.map(function(s) { return (
-                <div className="tc-agent-row" key={s.id}>
-                  <span className="tc-agent-row-name">{s.number}</span>
-                  <input type="number" value={s.l} onChange={function(e) { updateSheetField(s.id, "l", Number(e.target.value)); }} title="Length (in)" />
-                  <span style={{ fontSize: 14, color: "var(--ink-soft)" }}>x</span>
-                  <input type="number" value={s.w} onChange={function(e) { updateSheetField(s.id, "w", Number(e.target.value)); }} title="Width (in)" />
-                  <span style={{ fontSize: 14, color: "var(--ink-soft)" }}>@Rs</span>
-                  <input type="number" value={s.rate} onChange={function(e) { updateSheetField(s.id, "rate", Number(e.target.value)); }} title="Rate per sheet" />
-                  <button className="tc-agent-del" onClick={function() { removeSheet(s.id); }}><Trash2 size={14} /></button>
+              <div className="tc-field-hint" style={{ marginBottom: 10 }}>Agents pick a sheet by its number. Changes to size and rate save as you type.</div>
+              <div className="db-sheets">
+                {sheetCatalogue.length === 0 && <div className="tc-agent-empty">No sheets yet - add one below.</div>}
+                {sheetCatalogue.length > 0 && <div className="db-sheet-row db-sheet-head" aria-hidden="true"><span>Sheet number</span><span>Length (in)</span><span>Width (in)</span><span>Rate per sheet ({"\u20B9"})</span></div>}
+                {sheetCatalogue.map(function(s) { return (
+                  <div className="tc-agent-row db-sheet-row" key={s.id}>
+                    <span className="tc-agent-row-name">{s.number}</span>
+                    {sheetBox("Length (in)", s.l, function(v) { updateSheetField(s.id, "l", Number(v)); }, s.number)}
+                    {sheetBox("Width (in)", s.w, function(v) { updateSheetField(s.id, "w", Number(v)); }, s.number)}
+                    {sheetBox("Rate (\u20B9)", s.rate, function(v) { updateSheetField(s.id, "rate", Number(v)); }, s.number)}
+                    <button className="tc-agent-del" aria-label={"Delete sheet " + s.number} title="Delete this sheet" onClick={function() { if (window.confirm("Delete sheet " + s.number + "? Agents can no longer pick it. Saved quotes stay in the history.")) removeSheet(s.id); }}><Trash2 size={18} /></button>
+                  </div>
+                ); })}
+                <div className="db-sheet-title">Add a sheet</div>
+                <div className="db-sheet-row db-sheet-add">
+                  <label className="db-sheet-box"><span className="db-cell-label">Sheet number</span><input type="text" placeholder="Sheet number" aria-label="Sheet number" value={newSheetNumber} onChange={function(e) { setNewSheetNumber(e.target.value); setSheetNote(""); }} onKeyDown={function(e) { if (e.key === "Enter") addSheet(); }} /></label>
+                  {sheetBox("Length (in)", newSheetL, function(v) { setNewSheetL(v); setSheetNote(""); }, "New sheet")}
+                  {sheetBox("Width (in)", newSheetW, function(v) { setNewSheetW(v); setSheetNote(""); }, "New sheet")}
+                  {sheetBox("Rate (\u20B9)", newSheetRate, function(v) { setNewSheetRate(v); setSheetNote(""); }, "New sheet")}
+                  <button className="tc-add-btn" onClick={addSheet}><Plus size={14} /> Add</button>
                 </div>
-              ); })}
-              <div className="tc-agent-add-row">
-                <input type="text" placeholder="Sheet number" value={newSheetNumber} onChange={function(e) { setNewSheetNumber(e.target.value); }} onKeyDown={function(e) { if (e.key === "Enter") addSheet(); }} />
-                <input type="number" placeholder="L" value={newSheetL} onChange={function(e) { setNewSheetL(e.target.value); }} />
-                <input type="number" placeholder="W" value={newSheetW} onChange={function(e) { setNewSheetW(e.target.value); }} />
-                <input type="number" placeholder="Rs/sheet" value={newSheetRate} onChange={function(e) { setNewSheetRate(e.target.value); }} />
-                <button className="tc-add-btn" onClick={addSheet}><Plus size={14} /> Add</button>
+                <div className="db-sheet-note" role="status">{sheetNote}</div>
               </div>
             </>)}
             {isOwner && ownerView === "rates" && (<>
@@ -2949,39 +2878,38 @@ function TagCostingCalculator() {
             {isOwner && ownerView === "agents" && (<>
               <div className="tc-section-title"><Users /> Agents & their margins</div>
               <div className="tc-field-hint" style={{ marginBottom: 10 }}>{phone ? "Agents never see your margin or costs." : "Each agent logs in with their username and gets their own margin. They never see the % or the cost breakdown. Passwords cannot be viewed: if an agent forgets theirs, give them a new one."}</div>
-              {users.filter(function(u) { return u.role === "AGENT"; }).length === 0 && <div className="tc-agent-empty">No agents yet - add one below.</div>}
-              {users.filter(function(u) { return u.role === "AGENT"; }).map(function(u) { return (
-                <div className="tc-agent-row" key={u.username}>
-                  <span className="tc-agent-row-name">{u.name} <span style={{ opacity: 0.6, fontWeight: 400 }}>({u.username})</span></span>
-                  {resetFor && resetFor.uid === u.uid && (<>
-                    <input type="text" autoFocus autoComplete="off" placeholder="New password" aria-label={"New password for " + u.name} value={resetFor.value} onChange={function(e) { setResetFor({ uid: u.uid, value: e.target.value }); }} style={{ width: 150 }} />
-                    <button className="tc-add-btn" disabled={busyAgent} onClick={function() { saveNewPassword(u); }}>Save</button>
-                    <button className="db-plain-btn" onClick={function() { setResetFor(null); setAgentFormError(""); }}>Cancel</button>
-                  </>)}
-                  {!(resetFor && resetFor.uid === u.uid) && <button className="db-plain-btn" onClick={function() { setResetFor({ uid: u.uid, value: "" }); setAgentFormError(""); }}>New password</button>}
-                  <input type="number" value={u.margin} onChange={function(e) { updateAgentField(u.username, "margin", Number(e.target.value)); }} title="Margin %" />
-                  <span style={{ fontSize: 14, color: "var(--ink-soft)" }}>%</span>
-                  <button className="tc-agent-del" onClick={function() { removeAgent(u.username); }}><Trash2 size={14} /></button>
+              <div className="db-sheets">
+                {users.filter(function(u) { return u.role === "AGENT"; }).length === 0 && <div className="tc-agent-empty">No agents yet - add one below.</div>}
+                {users.some(function(u) { return u.role === "AGENT"; }) && <div className="db-sheet-row db-agent-row db-sheet-head" aria-hidden="true"><span>Agent</span><span>Margin %</span><span>Password</span></div>}
+                {users.filter(function(u) { return u.role === "AGENT"; }).map(function(u) { var resetting = resetFor && resetFor.uid === u.uid; return (
+                  <div className="tc-agent-row db-sheet-row db-agent-row" key={u.username}>
+                    <span className="tc-agent-row-name">{u.name} <span style={{ opacity: 0.7, fontWeight: 400 }}>({u.username})</span></span>
+                    <label className="db-sheet-box"><span className="db-cell-label">Margin %</span><input type="number" min="0" step="any" inputMode="decimal" aria-label={u.name + ", margin %"} value={u.margin} onChange={function(e) { updateAgentField(u.username, "margin", Number(e.target.value)); }} title="Margin %" /></label>
+                    <button className="db-plain-btn" aria-expanded={!!resetting} onClick={function() { setResetFor(resetting ? null : { uid: u.uid, value: "" }); setAgentFormError(""); }}>{resetting ? "Cancel" : "New password"}</button>
+                    <button className="tc-agent-del" aria-label={"Remove " + u.name} title="Remove this agent" onClick={function() { removeAgent(u.username); }}><Trash2 size={18} /></button>
+                    {resetting && <div className="db-agent-reset">
+                      <input type="text" autoFocus autoComplete="off" placeholder="New password" aria-label={"New password for " + u.name} value={resetFor.value} onChange={function(e) { setResetFor({ uid: u.uid, value: e.target.value }); }} />
+                      <button className="tc-add-btn" disabled={busyAgent} onClick={function() { saveNewPassword(u); }}>Save</button>
+                    </div>}
+                  </div>
+                ); })}
+                {agentFormError && <div className="db-sheet-note" role="alert">{agentFormError}</div>}
+                <div className="db-sheet-title">Add an agent</div>
+                <div className="db-sheet-row db-agent-add">
+                  <label className="db-sheet-box"><span className="db-box-label">Username</span><input type="text" placeholder="Username" autoCapitalize="none" value={newAgentUsername} onChange={function(e) { setNewAgentUsername(e.target.value); }} /></label>
+                  <label className="db-sheet-box"><span className="db-box-label">Password</span><input type="text" placeholder="Password" autoCapitalize="none" autoComplete="off" value={newAgentPassword} onChange={function(e) { setNewAgentPassword(e.target.value); }} /></label>
+                  <label className="db-sheet-box"><span className="db-box-label">Agent name</span><input type="text" placeholder="Agent name" value={newAgentName} onChange={function(e) { setNewAgentName(e.target.value); }} onKeyDown={function(e) { if (e.key === "Enter") addAgent(); }} /></label>
+                  <label className="db-sheet-box"><span className="db-box-label">Margin %</span><input type="number" placeholder="%" aria-label="Margin %" value={newAgentMargin} onChange={function(e) { setNewAgentMargin(e.target.value); }} /></label>
+                  <button className="tc-add-btn" onClick={addAgent} disabled={busyAgent}><Plus size={14} /> {busyAgent ? "Saving..." : "Add"}</button>
                 </div>
-              ); })}
-              {agentFormError && <div className="tc-field-hint" style={{ color: "var(--stamp)", marginTop: 6 }}>{agentFormError}</div>}
-              <div className="tc-agent-add-row">
-                <input type="text" placeholder="Username" value={newAgentUsername} onChange={function(e) { setNewAgentUsername(e.target.value); }} />
-                <input type="text" placeholder="Password" value={newAgentPassword} onChange={function(e) { setNewAgentPassword(e.target.value); }} />
-                <input type="text" placeholder="Agent name" value={newAgentName} onChange={function(e) { setNewAgentName(e.target.value); }} onKeyDown={function(e) { if (e.key === "Enter") addAgent(); }} />
-                {phone && <span className="db-add-label">Margin %</span>}
-                <input type="number" placeholder="%" aria-label="Margin %" value={newAgentMargin} onChange={function(e) { setNewAgentMargin(e.target.value); }} />
-                <button className="tc-add-btn" onClick={addAgent} disabled={busyAgent}><Plus size={14} /> {busyAgent ? "Saving..." : "Add"}</button>
-              </div>
-              <>
-                <div className="tc-section-title" style={{ marginTop: 28 }}><Lock /> Your password</div>
-                <div className="tc-agent-add-row">
-                  <input type="password" autoComplete="current-password" placeholder="Current password" value={ownPassword.current} onChange={function(e) { setOwnPassword({ current: e.target.value, next: ownPassword.next, note: "" }); }} />
-                  <input type="password" autoComplete="new-password" placeholder="New password" value={ownPassword.next} onChange={function(e) { setOwnPassword({ current: ownPassword.current, next: e.target.value, note: "" }); }} />
+                <div className="db-sheet-title">Your password</div>
+                <div className="db-sheet-row db-own-pass">
+                  <label className="db-sheet-box"><span className="db-box-label">Current password</span><input type="password" autoComplete="current-password" placeholder="Current password" value={ownPassword.current} onChange={function(e) { setOwnPassword({ current: e.target.value, next: ownPassword.next, note: "" }); }} /></label>
+                  <label className="db-sheet-box"><span className="db-box-label">New password</span><input type="password" autoComplete="new-password" placeholder="New password" value={ownPassword.next} onChange={function(e) { setOwnPassword({ current: ownPassword.current, next: e.target.value, note: "" }); }} /></label>
                   <button className="tc-add-btn" onClick={saveOwnPassword}>Change</button>
                 </div>
-                {ownPassword.note && <div className="tc-field-hint" role="status" style={{ marginTop: 6 }}>{ownPassword.note}</div>}
-              </>
+                <div className="db-sheet-note" role="status">{ownPassword.note}</div>
+              </div>
             </>)}
             {activeView === "history" && (<>
               <div className="tc-history-wrap">
@@ -3037,7 +2965,7 @@ function TagCostingCalculator() {
                                 <button
                                   type="button"
                                   onClick={function() { handleShareHistoryItemWhatsApp(item); }}
-                                  style={{ background: "#25D366", color: "#fff", border: "none", borderRadius: 4, padding: "5px 9px", fontSize: 14, fontWeight: 600, cursor: "pointer", display: "inline-flex", alignItems: "center", gap: 4 }}
+                                  style={{ background: "#25D366", color: "#0a2244", border: "none", borderRadius: 4, padding: "5px 9px", fontSize: 14, fontWeight: 600, cursor: "pointer", display: "inline-flex", alignItems: "center", gap: 4 }}
                                 >
                                   <Share2 size={12} /> Share
                                 </button>
@@ -3364,7 +3292,7 @@ function TagCostingCalculator() {
                 {calc && !calc.isMultiTag && <div className="tc-auto-note db-fine"><Info /> Orientation auto-selected: <strong>{calc.isRotated ? "tag rotated 90deg" : "tag as entered"}</strong> - whichever uses fewer sheets for this job.</div>}
                 {calc && calc.isMultiTag && <div className="tc-auto-note db-fine"><Info /> Combo Die formation auto-optimized: <strong>{calc.formationLabel || "Optimal Block Packing"}</strong> ({calc.totalSlots} cavities across {calc.itemizedTags ? calc.itemizedTags.length : 0} tags).</div>}
                 <div className="tc-row db-fine">
-                  <Field label="Cutting overlap" hint="Added to each side before punching"><NumberInput value={cuttingOverlapMM} onChange={setCuttingOverlapMM} min={0} suffix="mm/side" /></Field>
+                  {!isFlash && <Field label="Cutting overlap" hint="Added to each side before punching"><NumberInput value={cuttingOverlapMM} onChange={setCuttingOverlapMM} min={0} suffix="mm/side" /></Field>}
                   <Field label="Inside margin" hint="Minimum spacing kept around tags"><NumberInput value={insideMarginMM} onChange={setInsideMarginMM} min={0} suffix="mm/side" /></Field>
                 </div>
                 {!isFlash && displayCandidate && displayCandidate.optimization && displayCandidate.optimization.smartCut && (function() {
@@ -3650,6 +3578,13 @@ function TagCostingCalculator() {
           </main>
         )}
         </div>
+        {shareNote && (
+          <div className="db-share-note" role="status">
+            <span>{shareNote}</span>
+            <a href="https://web.whatsapp.com/" target="_blank" rel="noopener">Open WhatsApp</a>
+            <button type="button" onClick={function() { setShareNote(null); }}>Close</button>
+          </div>
+        )}
         {showTicketModal && (
           <div style={{ position: "fixed", top: 0, left: 0, right: 0, bottom: 0, background: "rgba(0,0,0,0.65)", display: "flex", justifyContent: "center", alignItems: "center", zIndex: 9999, padding: 16 }}>
             <div style={{ background: "#fff", borderRadius: 12, width: "100%", maxWidth: 580, maxHeight: "90vh", display: "flex", flexDirection: "column", overflow: "hidden", boxShadow: "0 20px 40px rgba(0,0,0,0.3)" }}>

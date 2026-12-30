@@ -1889,6 +1889,28 @@ html, body {
 .db-rate-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-top: 18px; font-size: 14px; color: #fff; }
 .db-rate-actions .tc-add-btn:disabled { opacity: 0.5; cursor: default; }
 .db-cell-label { display: none; }
+@media screen and (min-width: 1101px) { .tc-history-table th, .tc-history-table td:not(:nth-child(4)):not(:nth-child(7)) { white-space: nowrap; } }
+.db-sheets { max-width: 760px; }
+.db-frame .db-sheet-row { display: grid; grid-template-columns: minmax(0, 1fr) 110px 110px 150px 74px; gap: 14px; align-items: center; padding: 8px 0; }
+.db-sheet-head { color: #cfdcf0; font-size: 14px; font-weight: 600; border-bottom: 1px dotted #4a6ea3; }
+.db-sheet-row .tc-agent-row-name { font-size: 15px; min-width: 0; overflow-wrap: anywhere; }
+.db-frame .db-sheet-row input { width: 100%; min-width: 0; min-height: 38px; padding: 8px 10px; border: 1px solid #4a6ea3; background: #0a2244; color: #fff; font: inherit; font-size: 15px; }
+.db-sheet-row .tc-agent-del { justify-self: center; align-items: center; justify-content: center; min-width: 40px; min-height: 40px; opacity: 1; }
+.db-sheet-row .tc-add-btn { min-height: 38px; justify-content: center; padding: 8px 10px; }
+.db-frame .db-agent-row { grid-template-columns: minmax(0, 1fr) 110px 150px 74px; }
+.db-frame .db-agent-add { grid-template-columns: repeat(3, minmax(0, 1fr)) 90px 86px; align-items: end; }
+.db-frame .db-own-pass { grid-template-columns: repeat(2, minmax(0, 1fr)) 90px; align-items: end; }
+.db-agent-row .db-plain-btn { min-height: 38px; }
+.db-agent-reset { grid-column: 1 / -1; display: flex; gap: 14px; justify-content: flex-end; }
+.db-frame .db-agent-reset input { width: 100%; max-width: 274px; }
+.db-agent-reset .tc-add-btn { width: 74px; }
+.db-box-label { display: block; margin-bottom: 6px; color: #cfdcf0; font-size: 14px; }
+.db-share-note { position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%); z-index: 9998; width: max-content; max-width: calc(100vw - 28px); display: flex; align-items: center; gap: 16px; padding: 12px 18px; background: #fff; color: #0a2244; font-size: 15px; font-weight: 600; box-shadow: 0 8px 28px rgba(0, 0, 0, 0.45); }
+.db-share-note a, .db-share-note button { flex: none; min-height: 40px; display: flex; align-items: center; padding: 0 12px; background: none; border: 1px solid #0a2244; color: #0a2244; font: inherit; text-decoration: none; cursor: pointer; }
+.db-share-note a { background: #25d366; border-color: #25d366; }
+@media print { .db-share-note { display: none; } }
+.db-sheet-title { margin-top: 26px; font-size: 16px; font-weight: 700; color: #fff; }
+.db-sheet-note { min-height: 22px; margin-top: 6px; font-size: 14px; color: var(--db-amber); }
 .db-plain-btn { background: none; border: 1px solid var(--db-rule); color: #fff; font: inherit; font-size: 14px; padding: 6px 12px; min-height: 36px; cursor: pointer; }
 .db-sync-error { display: flex; align-items: center; justify-content: space-between; gap: 16px; background: #ffc247; color: #12305c; font-size: 14px; font-weight: 600; padding: 8px 20px; }
 .db-sync-error button { background: none; border: 1px solid #12305c; color: #12305c; font: inherit; padding: 4px 12px; cursor: pointer; }
@@ -1963,7 +1985,6 @@ html, body {
   /* Drawing: edge to edge, one set of zoom buttons */
   .db-board .lp-shell { border-left: 0; border-right: 0; }
   .lp-title-bar { flex-wrap: nowrap; padding: 4px 6px 4px 14px; }
-  .lp-zoom-hud { display: none !important; }
   .lp-zoom-bar { padding: 0 !important; flex: none; }
   .lp-zoom-bar button { min-width: 44px !important; min-height: 44px; }
   .lp-zoom-bar button:last-child { display: none !important; }
@@ -2103,6 +2124,24 @@ html, body {
   .db-die-rates tbody th { grid-column: 1 / -1; font-size: 16px; font-weight: 600; margin-bottom: 10px; }
   .db-die-rates td small { display: block; margin-top: 6px; }
   .db-table tr.db-zero { display: none; }
+
+  /* Sheets: number and bin on top, three named boxes below */
+  .db-frame .db-sheet-row { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 2px 12px; padding: 12px 0 18px; }
+  .db-frame .db-sheet-head { display: none; }
+  .db-sheet-row .tc-agent-row-name { grid-column: 1 / 3; grid-row: 1; font-size: 17px; }
+  .db-frame .db-sheet-row .tc-agent-del { grid-column: 3; grid-row: 1; justify-self: end; margin-right: -12px; }
+  .db-frame .cad-full-view-palette .db-sheet-row input { width: 100%; min-height: 48px; padding: 8px 12px; }
+  .db-sheet-add > .db-sheet-box:first-child, .db-sheet-add .tc-add-btn { grid-column: 1 / -1; }
+  .db-frame .db-sheet-add { padding-top: 14px; gap: 16px 12px; }
+  .db-sheet-title { margin-top: 30px; font-size: 17px; }
+  .db-agent-row .db-sheet-box { grid-column: 1; }
+  .db-agent-row .db-plain-btn { grid-column: 2 / -1; align-self: end; min-height: 48px; font-size: 15px; }
+  .db-agent-reset { margin-top: 12px; gap: 12px; }
+  .db-frame .db-agent-reset input { max-width: none; flex: 1 1 auto; }
+  .db-frame .db-agent-add, .db-frame .db-own-pass { grid-template-columns: 1fr; gap: 16px; padding-top: 14px; }
+  .tc-login-error { font-size: 15px; }
+  .db-share-note { flex-wrap: wrap; gap: 10px; width: calc(100vw - 28px); }
+  .db-share-note span { flex: 1 1 100%; }
   .db-cell-label { display: block; margin-bottom: 6px; color: #cfdcf0; }
 }
 @media screen and (max-width: 374px) {
@@ -2149,7 +2188,6 @@ html, body {
   .production-panel,
   #version-badge,
   .lp-zoom-bar,
-  .lp-zoom-hud,
   .lp-debug {
     display: none !important;
   }
