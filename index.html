@@ -52,6 +52,7 @@ window.addEventListener("beforeinstallprompt", function(e) {
 <script src="engine/multiTagEngine.js?v=2.5.0"></script>
 <script src="engine/tagShape.js?v=2.6.0"></script>
 <script src="engine/sizeReader.js?v=2.6.0"></script>
+<script src="engine/layoutPdf.js?v=2.6.0"></script>
 <script src="engine/layoutRegressionTests.js?v=2.4.0"></script>
 
 <script type="text/babel" data-presets="react">
@@ -3175,7 +3176,13 @@ function TagCostingCalculator() {
                   <div className="db-tools-end">
                     <button type="button" className="cad-tool-btn db-long" onClick={function() { setShowLeftPalette(function(p) { return !p; }); }}>{showLeftPalette ? "Hide" : "Show"} inputs</button>
                     {isOwner && <button type="button" className="cad-tool-btn db-long" onClick={function() { setShowRightPalette(function(p) { return !p; }); }}>{showRightPalette ? "Hide" : "Show"} cost table</button>}
-                    <button type="button" className="cad-tool-btn" onClick={function() { window.print(); }}><Printer size={14} /> Export PDF</button>
+                    <button type="button" className="cad-tool-btn" onClick={function() {
+                      var shell = document.querySelector(".cad-canvas-center .lp-shell") || document.querySelector(".lp-shell");
+                      var note = document.querySelector(".lp-cut-note");
+                      if (!shell || typeof exportLayoutPdf !== "function") { window.print(); return; }
+                      var d = new Date(), stamp = d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
+                      exportLayoutPdf(shell, "Coster-layout-" + stamp + ".pdf", note ? note.textContent.trim() : "").catch(function() { window.print(); });
+                    }}><Printer size={14} /> Export PDF</button>
                   </div>
                 </div>
                 {suggestedLayout && jobMode === "single" && (
@@ -3235,7 +3242,7 @@ function TagCostingCalculator() {
                   var text = isFlash ? "Flash cut: tags are cut edge to edge."
                     : sm ? "Common cut used: some neighbouring tags share one cut line (" + ((sm.gapsRemovedL || 0) + (sm.gapsRemovedW || 0)) + " gaps removed per piece)."
                     : "No common cut: every tag is cut on its own, " + gapMm + " mm gap between tags.";
-                  return <div className="tc-auto-note" role="note"><Scissors /> {text}</div>;
+                  return <div className="tc-auto-note lp-cut-note" role="note"><Scissors /> {text}</div>;
                 })()}
 
                 {displayCandidate && phone && (

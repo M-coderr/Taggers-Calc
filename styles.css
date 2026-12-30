@@ -2528,3 +2528,12 @@ html, body {
 .tc-shape-sens input { flex: 1; accent-color: #ffc247; }
 .tc-shape-err { color: #ff8a80; }
 .tc-shape-ok { color: #9be7a8; }
+
+/* Printing the page (Ctrl+P): keep the layout on one page. The Export PDF
+   button does not print; it builds its own landscape page (engine/layoutPdf.js). */
+@media print {
+  html, body { overflow: hidden !important; }
+  .lp-drawing .lp-svg { max-height: 140mm !important; }
+  .lp-cut-note { color: #0f172a !important; font-size: 11px !important; margin: 3px 0 0 !important; }
+  .lp-cut-note svg { stroke: #0f172a !important; }
+}
