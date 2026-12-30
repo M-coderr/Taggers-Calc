@@ -113,6 +113,18 @@ function maskLargestBlob(src, w, h, pick) {
   return { mask: out, size: bestSize, tagLike: tagLike };
 }
 
+// The parts of src connected to seed (seed is inside src, or nearly).
+function maskRegrow(src, seed, w, h) {
+  var out = new Uint8Array(w * h), stack = [];
+  for (var i = 0; i < w * h; i++) if (seed[i]) { out[i] = 1; stack.push(i); }
+  while (stack.length) {
+    var k = stack.pop(), x = k % w;
+    var nb = [x > 0 ? k - 1 : -1, x < w - 1 ? k + 1 : -1, k - w, k + w];
+    for (var j = 0; j < 4; j++) { var q = nb[j]; if (q >= 0 && q < w * h && src[q] && !out[q]) { out[q] = 1; stack.push(q); } }
+  }
+  return out;
+}
+
 // Outer outline of a filled blob (Moore neighbour tracing), as pixel-corner points.
 function maskOutline(mask, w, h) {
   var start = -1;
@@ -206,8 +218,15 @@ function artworkMask(img, sensitivity) {
   var m = maskMorph(fg, W, H, closeR, true);
   m = maskMorph(m, W, H, closeR, false);
   m = maskFillHoles(m, W, H);
+  var filled = m;
   m = maskMorph(m, W, H, openR, false);
   m = maskMorph(m, W, H, openR, true);
+  // The cleanup above also erases narrow parts of a tag (a thin strip beside a slot).
+  // Put back what a lighter cleanup keeps, where it joins the tag: strings and
+  // dimension lines are thinner still and stay out.
+  var fineR = Math.max(1, Math.round(side * 0.0035));
+  var fine = maskMorph(maskMorph(filled, W, H, fineR, false), W, H, fineR, true);
+  m = maskRegrow(fine, m, W, H);
   return { m: m, W: W, H: H, w: w, h: h, pad: pad };
 }
 

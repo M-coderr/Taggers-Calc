@@ -9,7 +9,7 @@
 <link rel="manifest" href="lib/app/manifest.json" />
 <link rel="icon" href="lib/app/icon-192.png" />
 <link rel="apple-touch-icon" href="lib/app/icon-180.png" />
-<link rel="stylesheet" href="styles.css?v=2.7.0" />
+<link rel="stylesheet" href="styles.css?v=2.7.1" />
 <script>
 // Chrome offers installing before the app has loaded, so keep the offer for the Install button.
 window.addEventListener("beforeinstallprompt", function(e) {
@@ -50,10 +50,10 @@ window.addEventListener("beforeinstallprompt", function(e) {
 <script src="engine/wasteEngine.js?v=2.4.0"></script>
 <script src="engine/costingEngine.js?v=2.5.0"></script>
 <script src="engine/multiTagEngine.js?v=2.5.0"></script>
-<script src="engine/tagShape.js?v=2.7.0"></script>
-<script src="engine/sizeReader.js?v=2.7.0"></script>
-<script src="engine/layoutPdf.js?v=2.7.0"></script>
-<script src="engine/orderSet.js?v=2.7.0"></script>
+<script src="engine/tagShape.js?v=2.7.1"></script>
+<script src="engine/sizeReader.js?v=2.7.1"></script>
+<script src="engine/layoutPdf.js?v=2.7.1"></script>
+<script src="engine/orderSet.js?v=2.7.1"></script>
 <script src="engine/layoutRegressionTests.js?v=2.4.0"></script>
 
 <script type="text/babel" data-presets="react">
@@ -1843,7 +1843,8 @@ function TagShapeField(props) {
 
 // Order set: 2-3 tag pieces in one order, the same quantity each. Pieces come from
 // an artwork (back sides and mock-ups left out) or are typed in.
-var SET_COLORS = ["#e53935", "#1e88e5", "#43a047"];
+var SET_MAX = 6;
+var SET_COLORS = ["#e53935", "#1e88e5", "#43a047", "#8e24aa", "#f4511e", "#00897b"];
 function OrderSetField(props) {
   var pieces = props.pieces, setPieces = props.setPieces;
   var art_state = React.useState(null), art = art_state[0], setArt = art_state[1];
@@ -1879,7 +1880,7 @@ function OrderSetField(props) {
         setArt(a);
         var done = function(labels) {
           var groups = findOrderPieces(tags, labels || [], img.naturalWidth, img.naturalHeight);
-          setArt(function(cur) { return cur && cur.src === src ? Object.assign({}, cur, { status: labels ? "done" : "failed", groups: groups }) : cur; });
+          setArt(function(cur) { return cur && cur.src === src ? Object.assign({}, cur, { status: labels ? "done" : "failed", groups: groups, labels: labels || [] }) : cur; });
           var list = [];
           // Pieces in reading order (top row first, left to right), as designers number them.
           var order = groups.map(function(g, gi) { return gi; }).sort(function(i, k) {
@@ -1888,7 +1889,7 @@ function OrderSetField(props) {
             if (Math.abs(rowA - rowB) > Math.max(a.h, b.h) * 0.5) return rowA - rowB;
             return a.x - b.x;
           });
-          order.map(function(gi) { return [groups[gi], gi]; }).forEach(function(pair) { var g = pair[0], gi = pair[1]; if (g.selected && list.length < 3) list.push(Object.assign(pieceFromGroup(g, gi, list.length), { shape: Object.assign({}, g.shape, { src: src, img: img, name: f.name }) })); });
+          order.map(function(gi) { return [groups[gi], gi]; }).forEach(function(pair) { var g = pair[0], gi = pair[1]; if (g.selected && list.length < SET_MAX) list.push(Object.assign(pieceFromGroup(g, gi, list.length), { member: g.shape, shape: Object.assign({}, g.shape, { src: src, img: img, name: f.name }) })); });
           setArt(function(cur) { return cur && cur.src === src ? Object.assign({}, cur, { foundCount: groups.filter(function(g) { return g.selected; }).length }) : cur; });
           setPieces(list.length ? list : [newPiece(0)]);
         };
@@ -1906,15 +1907,25 @@ function OrderSetField(props) {
     if (!art || art.status === "reading") return;
     var box = e.currentTarget.getBoundingClientRect();
     var x = (e.clientX - box.left) / box.width, y = (e.clientY - box.top) / box.height;
-    var gi = art.groups.findIndex(function(g) { return g.members.some(function(m) { var b = m.inImage; return x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h; }); });
+    var gi = -1, member = null;
+    art.groups.forEach(function(g, k) { g.members.forEach(function(m) { var b = m.inImage; if (gi < 0 && x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h) { gi = k; member = m; } }); });
     if (gi < 0) return;
-    var at = pieces.findIndex(function(p) { return p.group === gi; });
+    var at = pieces.findIndex(function(p) { return p.group === gi && p.member === member; });
     if (at >= 0) { remove(at); return; }
-    if (pieces.length >= 3) { setErr("An order set has up to 3 pieces. Take one out first."); return; }
+    // A shape counted as another piece's back side: cost it as its own piece.
+    if (pieces.some(function(p) { return p.group === gi; })) {
+      if (pieces.length >= SET_MAX) { setErr("An order set has up to " + SET_MAX + " pieces. Take one out first."); return; }
+      setErr("");
+      var lab = pickSizeForTag(art.labels || [], member.inImage, art.img.naturalWidth, art.img.naturalHeight);
+      setPieces(renumber(pieces.concat([newPiece(pieces.length, { group: gi, member: member, shape: Object.assign({}, member, { src: art.src, img: art.img }),
+        l: lab ? Math.round(lab.a * 1000) / 1000 : 0, w: lab ? Math.round(lab.b * 1000) / 1000 : 0, sizeNote: lab ? (lab.ratioOff > 0.15 ? "check" : "read") : "none" })])));
+      return;
+    }
+    if (pieces.length >= SET_MAX) { setErr("An order set has up to " + SET_MAX + " pieces. Take one out first."); return; }
     setErr("");
     var g = art.groups[gi];
     var blank = pieces.findIndex(function(p) { return !(p.l > 0) && !(p.w > 0) && p.group < 0; });
-    var p = Object.assign(pieceFromGroup(g, gi, pieces.length), { shape: Object.assign({}, g.shape, { src: art.src, img: art.img }) });
+    var p = Object.assign(pieceFromGroup(g, gi, pieces.length), { member: g.shape, shape: Object.assign({}, g.shape, { src: art.src, img: art.img }) });
     setPieces(renumber(blank >= 0 ? pieces.map(function(q, k) { return k === blank ? Object.assign(p, { id: q.id }) : q; }) : pieces.concat([p])));
   }
 
@@ -1924,7 +1935,7 @@ function OrderSetField(props) {
       <span className="tc-field-label">Pieces in this order</span>
       <div className="tc-choice-row" style={{ marginBottom: 0 }}>
         <div className="tc-choice tc-choice-active" onClick={function() { inputRef.current && inputRef.current.click(); }}>{art ? "Change artwork" : "Find pieces in artwork"}</div>
-        <div className={"tc-choice" + (pieces.length >= 3 ? " tc-choice-off" : "")} aria-disabled={pieces.length >= 3} onClick={function() { if (pieces.length < 3) setPieces(pieces.concat([newPiece(pieces.length)])); }}>Add piece by hand</div>
+        <div className={"tc-choice" + (pieces.length >= SET_MAX ? " tc-choice-off" : "")} aria-disabled={pieces.length >= SET_MAX} onClick={function() { if (pieces.length < SET_MAX) setPieces(pieces.concat([newPiece(pieces.length)])); }}>Add piece by hand</div>
       </div>
       <input ref={inputRef} type="file" accept="image/*,.svg" hidden onChange={onFile} />
       {err && <span className="tc-field-hint tc-shape-err" role="alert">{err}</span>}
@@ -1934,9 +1945,9 @@ function OrderSetField(props) {
             style={{ aspectRatio: (art.img.naturalWidth || 1) + " / " + (art.img.naturalHeight || 1) }}>
             <image href={art.src} x="0" y="0" width="100" height="100" preserveAspectRatio="none" />
             {art.groups.map(function(g, gi) {
-              var pi = pieces.findIndex(function(p) { return p.group === gi; });
-              var col = pi >= 0 ? SET_COLORS[pi % 3] : "#9aa7b8";
               return g.members.map(function(m, mi) {
+                var pi = pieces.findIndex(function(p) { return p.group === gi && (p.member === m || (p.member == null && m === g.shape)); });
+                var col = pi >= 0 ? SET_COLORS[pi % SET_COLORS.length] : "#9aa7b8";
                 var b = m.inImage;
                 return <path key={gi + "-" + mi} d={shapePathD(m.pts, b.x * 100, b.y * 100, b.w * 100, b.h * 100, 0, false)}
                   fill={pi >= 0 ? "rgba(255,194,71,0.16)" : "none"} stroke={col} strokeWidth={pi >= 0 ? 2.5 : 1.5} strokeDasharray={pi >= 0 ? undefined : "4 3"} vectorEffect="non-scaling-stroke" />;
@@ -1945,13 +1956,13 @@ function OrderSetField(props) {
           </svg>
           <span className="tc-field-hint" role="status">
             {art.status === "reading" ? "Finding the pieces and reading their sizes…"
-              : (art.foundCount > 3 ? art.foundCount + " pieces found; the first 3 are added, as a set has up to 3. " : (art.foundCount || 0) + " piece" + (art.foundCount === 1 ? "" : "s") + " found. ")
-                + "Coloured lines are costed, dashed ones are not (back sides and mock-ups). Tap a tag to add it or take it out."}
+              : (art.foundCount > SET_MAX ? art.foundCount + " pieces found; the first " + SET_MAX + " are added, as a set has up to " + SET_MAX + ". " : (art.foundCount || 0) + " piece" + (art.foundCount === 1 ? "" : "s") + " found. ")
+                + "Coloured lines are costed. Dashed ones are not: back sides and mock-ups. Tap a tag to add it or take it out; tap a dashed back side to cost it as its own piece."}
           </span>
         </div>
       )}
       {pieces.map(function(p, i) {
-        var col = SET_COLORS[i % 3];
+        var col = SET_COLORS[i % SET_COLORS.length];
         return (
           <div key={p.id} className="tc-set-piece" style={{ borderLeftColor: col }}>
             <div className="tc-set-head">

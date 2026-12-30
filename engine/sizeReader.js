@@ -31,6 +31,7 @@ function parseSizes(text) {
   var t = String(text || "").toUpperCase()
     .replace(/[“”″]/g, '"').replace(/[‘’′]/g, "'").replace(/''/g, '"')
     .replace(/(\d)\s*[,](\d)/g, "$1.$2")          // 2,25 -> 2.25
+    .replace(/(\d)\s*\.\s+(\d)/g, "$1.$2")       // 2. 50 -> 2.50
     .replace(/[×✕*]/g, "X");
   var out = [];
   function inches(v, unit) {
@@ -61,7 +62,7 @@ function parseSizes(text) {
 function readArtworkSizes(img) {
   var iw = img.naturalWidth || img.width, ih = img.naturalHeight || img.height;
   // Small text reads better a little larger.
-  var scale = Math.max(1, Math.min(2.5, 1800 / Math.max(iw, ih)));
+  var scale = Math.max(1, Math.min(3, 2600 / Math.max(iw, ih)));
   function canvas(turn) {
     var cv = document.createElement("canvas"), w = Math.round(iw * scale), h = Math.round(ih * scale);
     cv.width = turn ? h : w; cv.height = turn ? w : h;
@@ -140,6 +141,8 @@ function pickSizeForTag(labels, tagBox, imgW, imgH) {
   });
   // Too far from the tag and not matching it: probably another tag's size.
   if (best && best.dist > 1.2 && best.ratioOff > 0.15) return null;
+  // Written far from the tag: another tag's size, unless no other tag is nearer to it.
+  if (best && best.dist > 0.8) return null;
   return best;
 }
 

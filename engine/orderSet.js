@@ -16,6 +16,31 @@ function findOrderPieces(tags, sizeLabels, imgW, imgH) {
     var g = t.word === "mock" ? null : groups.find(function(gr) { return gr.word !== "mock" && sameTagOutline(gr.members[0], t); });
     if (g) g.members.push(t); else groups.push({ members: [t], word: t.word === "mock" ? "mock" : null });
   });
+  // Same outline, but each with its own size written under it: separate pieces
+  // (e.g. a khaki and a black round tag), not a front and its back.
+  var labels = sizeLabels || [];
+  function gap(m, l) {
+    var b = m.inImage, x0 = b.x * imgW, y0 = b.y * imgH, x1 = x0 + b.w * imgW, y1 = y0 + b.h * imgH;
+    var lx0 = l.box.x * imgW, ly0 = l.box.y * imgH, lx1 = lx0 + l.box.w * imgW, ly1 = ly0 + l.box.h * imgH;
+    var dx = Math.max(0, x0 - lx1, lx0 - x1), dy = Math.max(0, y0 - ly1, ly0 - y1);
+    return Math.sqrt(dx * dx + dy * dy) / Math.max(b.w * imgW, b.h * imgH);
+  }
+  function ownsLabel(m) {
+    return labels.some(function(l) {
+      if (gap(m, l) > 0.3) return false;
+      var lc = l.box.x + l.box.w / 2;
+      // The label is this tag's: no other tag is closer, and it sits under or over it.
+      return lc > m.inImage.x - m.inImage.w * 0.2 && lc < m.inImage.x + m.inImage.w * 1.2
+        && tags.every(function(t) { return t === m || gap(t, l) >= gap(m, l); });
+    });
+  }
+  groups = groups.reduce(function(out, g) {
+    if (g.word === "mock" || g.members.length < 2) return out.concat([g]);
+    var own = g.members.filter(function(m) { return m.word !== "back" && ownsLabel(m); });
+    if (own.length < 2) return out.concat([g]);
+    var rest = g.members.filter(function(m) { return own.indexOf(m) < 0; });
+    return out.concat(own.map(function(m, i) { return { members: i === 0 ? [m].concat(rest) : [m], word: null, split: true }; }));
+  }, []);
   groups.forEach(function(g) {
     // Show the front: a member not marked as the back side.
     g.shape = g.members.find(function(m) { return m.word !== "back"; }) || g.members[0];
@@ -29,22 +54,18 @@ function findOrderPieces(tags, sizeLabels, imgW, imgH) {
     g.area = g.shape.inImage.w * g.shape.inImage.h;
     g.selected = g.word !== "back" && g.word !== "mock";
   });
-  // A mock-up of a piece: the piece with its string (dori) or another piece on it.
-  // Same width as the piece, but taller (or the same height and wider), and sitting
-  // farther from the size label they share.
+  // A mock-up of a piece: the tag shown with its string (dori), sometimes with
+  // another piece on it. Without the thin string it is the size of a real piece.
   groups.forEach(function(g) {
     if (!g.selected) return;
-    var gb = g.shape.inImage;
-    var rival = groups.find(function(o) {
-      if (o === g || !o.selected || o.word) return false;
+    var t = withoutString(g.shape);
+    if (!t.hadString) return;
+    var match = groups.some(function(o) {
+      if (o === g || !o.selected) return false;
       var ob = o.shape.inImage;
-      var sameW = Math.abs(gb.w - ob.w) / ob.w < 0.08, sameH = Math.abs(gb.h - ob.h) / ob.h < 0.08;
-      var bigger = (sameW && gb.h > ob.h * 1.08) || (sameH && gb.w > ob.w * 1.08);
-      var shared = g.sizeLabel && o.sizeLabel && o.sizeLabel.text === g.sizeLabel.text && o.sizeLabel.a === g.sizeLabel.a && o.sizeLabel.b === g.sizeLabel.b;
-      var closer = !g.sizeLabel || (shared && o.sizeLabel.score < g.sizeLabel.score);
-      return bigger && closer;
+      return Math.abs(t.w - ob.w) / ob.w < 0.12 && Math.abs(t.h - ob.h) / ob.h < 0.12;
     });
-    if (rival) g.selected = false;
+    if (match) g.selected = false;
   });
   // Much bigger than every other shape, with no size of its own: a mock-up.
   groups.forEach(function(g) {
@@ -128,4 +149,21 @@ function costOrderSet(pieces, papers, base, geo) {
   var total = jobs.reduce(function(s, j) { return s + (j.result.cost.sellingPrice || 0); }, 0);
   var qty = base.orderQty || 0;
   return { jobs: jobs, total: total, perSet: qty > 0 ? total / qty : 0, qty: qty, errors: errors };
+}
+
+// The tag's box in the picture with thin parts at its ends (a string) cut off.
+function withoutString(tag) {
+  var m = tag.mask, w = tag.mw, h = tag.mh, rows = [], cols = [], i, x, y;
+  for (y = 0; y < h; y++) { var r = 0; for (x = 0; x < w; x++) r += m[y * w + x]; rows.push(r); }
+  for (x = 0; x < w; x++) { var c = 0; for (y = 0; y < h; y++) c += m[y * w + x]; cols.push(c); }
+  function span(list) {
+    var max = Math.max.apply(null, list), lo = 0, hi = list.length - 1;
+    while (lo < hi && list[lo] < max * 0.2) lo++;
+    while (hi > lo && list[hi] < max * 0.2) hi--;
+    return [lo, hi + 1];
+  }
+  var ry = span(rows), rx = span(cols);
+  var b = tag.inImage;
+  var tw = b.w * (rx[1] - rx[0]) / w, th = b.h * (ry[1] - ry[0]) / h;
+  return { w: tw, h: th, hadString: th < b.h * 0.94 || tw < b.w * 0.94 };
 }
