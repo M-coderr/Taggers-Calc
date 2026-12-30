@@ -81,13 +81,26 @@ function readArtworkSizes(img) {
       (res.data.blocks || []).forEach(function(bl) {
         (bl.paragraphs || []).forEach(function(par) {
           (par.lines || []).forEach(function(line) {
+            var b = line.bbox, x0 = b.x0, y0 = b.y0, x1 = b.x1, y1 = b.y1;
+            // Turned 90 deg clockwise: picture point (x, y) sits at (h - y, x).
+            if (turn) { var nx0 = y0, nx1 = y1, ny0 = c.h - x1, ny1 = c.h - x0; x0 = nx0; x1 = nx1; y0 = ny0; y1 = ny1; }
+            var box = { x: x0 / c.w, y: y0 / c.h, w: (x1 - x0) / c.w, h: (y1 - y0) / c.h };
             parseSizes(line.text).forEach(function(s) {
-              var b = line.bbox, x0 = b.x0, y0 = b.y0, x1 = b.x1, y1 = b.y1;
-              // Turned 90 deg clockwise: picture point (x, y) sits at (h - y, x).
-              if (turn) { var nx0 = y0, nx1 = y1, ny0 = c.h - x1, ny1 = c.h - x0; x0 = nx0; x1 = nx1; y0 = ny0; y1 = ny1; }
-              found.push({ a: s.a, b: s.b, round: !!s.round, text: line.text.trim(),
-                box: { x: x0 / c.w, y: y0 / c.h, w: (x1 - x0) / c.w, h: (y1 - y0) / c.h } });
+              found.push({ a: s.a, b: s.b, round: !!s.round, text: line.text.trim(), box: box });
             });
+            // Words that mark a tag as not a separate piece: its back side, or a mock-up.
+            // Placed by the word itself: a line can run across two tags' titles.
+            if (!turn) {
+              var ws = line.words || [];
+              ws.forEach(function(wd, wi) {
+                var t = String(wd.text || "").toUpperCase().replace(/[^A-Z]/g, "");
+                var nextT = ws[wi + 1] ? String(ws[wi + 1].text || "").toUpperCase().replace(/[^A-Z]/g, "") : "";
+                var kind = t === "BACK" ? "back" : (t === "FINAL" && nextT === "LOOK") || t === "MOCKUP" || t === "PREVIEW" ? "mock" : null;
+                if (!kind) return;
+                var wb = wd.bbox, end = kind === "mock" && nextT === "LOOK" ? ws[wi + 1].bbox : wb;
+                words.push({ kind: kind, box: { x: wb.x0 / c.w, y: Math.min(wb.y0, end.y0) / c.h, w: (Math.max(wb.x1, end.x1) - wb.x0) / c.w, h: (Math.max(wb.y1, end.y1) - Math.min(wb.y0, end.y0)) / c.h } });
+              });
+            }
           });
         });
       });
@@ -95,6 +108,7 @@ function readArtworkSizes(img) {
     });
     });
   }
+  var words = [];
   return loadSizeReader().then(function(worker) {
     var all = [];
     function keep(list) { all = all.concat(list); }
@@ -103,7 +117,7 @@ function readArtworkSizes(img) {
     return pass(worker, false, "3").then(keep, skip)
       .then(function() { return pass(worker, false, "11").then(keep, skip); })
       .then(function() { return pass(worker, true, "11").then(keep, skip); })
-      .then(function() { return all; });
+      .then(function() { all.words = words; return all; });
   });
 }
 
@@ -127,4 +141,16 @@ function pickSizeForTag(labels, tagBox, imgW, imgH) {
   // Too far from the tag and not matching it: probably another tag's size.
   if (best && best.dist > 1.2 && best.ratioOff > 0.15) return null;
   return best;
+}
+
+// The word label ("back" / "mock") written right above or on a tag at tagBox, if any.
+function wordForTag(words, tagBox) {
+  var hit = null;
+  (words || []).forEach(function(wd) {
+    var cx = wd.box.x + wd.box.w / 2, cy = wd.box.y + wd.box.h / 2;
+    var inX = cx > tagBox.x - tagBox.w * 0.1 && cx < tagBox.x + tagBox.w * 1.1;
+    var nearY = cy > tagBox.y - tagBox.h * 0.35 && cy < tagBox.y + tagBox.h * 1.1;
+    if (inX && nearY && (!hit || wd.kind === "mock")) hit = wd.kind;
+  });
+  return hit;
 }

@@ -160,7 +160,8 @@ function simplifyOutline(pts, eps) {
 // Trace the tag outline from a loaded <img>. Returns a shape or { error }.
 //   sensitivity 1..100: how different from the background a pixel must be to count as tag.
 //   pick: optional {x, y} (0..1 of the picture): trace the tag under that point.
-function traceArtwork(img, sensitivity, pick) {
+// The cleaned-up tag mask of the whole picture, shared by traceArtwork and traceAllTags.
+function artworkMask(img, sensitivity) {
   var iw = img.naturalWidth || img.width, ih = img.naturalHeight || img.height;
   if (!(iw > 0 && ih > 0)) return { error: "The picture could not be read." };
   var scale = Math.min(1, 1600 / Math.max(iw, ih)); // thin die lines vanish when shrunk more
@@ -207,9 +208,55 @@ function traceArtwork(img, sensitivity, pick) {
   m = maskFillHoles(m, W, H);
   m = maskMorph(m, W, H, openR, false);
   m = maskMorph(m, W, H, openR, true);
-  var blob = maskLargestBlob(m, W, H, pick ? { x: pad + pick.x * w, y: pad + pick.y * h } : null);
-  if (blob.size < W * H * 0.004) return { error: "No tag outline found there. Tap inside a tag, or change the sensitivity." };
-  m = maskFillHoles(blob.mask, W, H);
+  return { m: m, W: W, H: H, w: w, h: h, pad: pad };
+}
+
+function traceArtwork(img, sensitivity, pick) {
+  var a = artworkMask(img, sensitivity);
+  if (a.error) return a;
+  var blob = maskLargestBlob(a.m, a.W, a.H, pick ? { x: a.pad + pick.x * a.w, y: a.pad + pick.y * a.h } : null);
+  if (blob.size < a.W * a.H * 0.004) return { error: "No tag outline found there. Tap inside a tag, or change the sensitivity." };
+  return blobShape(blob.mask, a, pick || null, blob.tagLike);
+}
+
+// Every tag-sized shape in the picture (front, back, mock-up...), largest first.
+function traceAllTags(img, sensitivity) {
+  var a = artworkMask(img, sensitivity);
+  if (a.error) return [];
+  var W = a.W, H = a.H, src = a.m;
+  var label = new Int32Array(W * H), next = 0, stack = [], blobs = [];
+  for (var s0 = 0; s0 < W * H; s0++) {
+    if (!src[s0] || label[s0]) continue;
+    next++; var size = 0; label[s0] = next; stack.push(s0);
+    while (stack.length) {
+      var k = stack.pop(); size++;
+      var x = k % W, y = (k - x) / W;
+      if (x > 0 && src[k - 1] && !label[k - 1]) { label[k - 1] = next; stack.push(k - 1); }
+      if (x < W - 1 && src[k + 1] && !label[k + 1]) { label[k + 1] = next; stack.push(k + 1); }
+      if (y > 0 && src[k - W] && !label[k - W]) { label[k - W] = next; stack.push(k - W); }
+      if (y < H - 1 && src[k + W] && !label[k + W]) { label[k + W] = next; stack.push(k + W); }
+    }
+    blobs.push({ id: next, size: size });
+  }
+  if (!blobs.length) return [];
+  var biggest = Math.max.apply(null, blobs.map(function(b) { return b.size; }));
+  // Small tags (a round neck tag beside a big swing tag) count too; text and
+  // logos on the background are thinner and much smaller.
+  var keep = blobs.filter(function(b) { return b.size >= biggest / 12 && b.size >= W * H * 0.004; })
+    .sort(function(p, q) { return q.size - p.size; }).slice(0, 12);
+  return keep.map(function(b) {
+    var mask = new Uint8Array(W * H);
+    for (var i = 0; i < W * H; i++) if (label[i] === b.id) mask[i] = 1;
+    var r = blobShape(mask, a, null, keep.length);
+    r.pick = { x: r.inImage.x + r.inImage.w / 2, y: r.inImage.y + r.inImage.h / 2 };
+    return r;
+  });
+}
+
+// Crop one blob of the picture mask into a traced tag.
+function blobShape(blobMask, a, pick, tagLike) {
+  var W = a.W, H = a.H, w = a.w, h = a.h, pad = a.pad;
+  var m = maskFillHoles(blobMask, W, H);
 
   // Crop to the tag.
   var x0 = W, y0 = H, x1 = -1, y1 = -1, area = 0;
@@ -231,7 +278,7 @@ function traceArtwork(img, sensitivity, pick) {
     isRect: fill > 0.985,
     pick: pick || null,
     // How many tag-sized shapes the picture holds (front, back, mock-up...).
-    tagCount: blob.tagLike,
+    tagCount: tagLike,
     // Where the tag sits in the uploaded picture (0..1), to draw the outline over it.
     inImage: { x: (x0 - pad) / w, y: (y0 - pad) / h, w: mw / w, h: mh / h },
   };
@@ -534,4 +581,30 @@ function nestDescription(lattice) {
   if (lattice.name === "flip rows") return "every other row turned 180°";
   if (lattice.name === "flip in row") return "every other tag turned 180°";
   return "staggered rows";
+}
+
+
+// Do two traced tags have the same outline and size? A back side matches its
+// front, sometimes mirrored. Compared on a small grid of the filled masks.
+function sameTagOutline(a, b) {
+  var ra = a.inImage.w / a.inImage.h, rb = b.inImage.w / b.inImage.h;
+  var areaA = a.inImage.w * a.inImage.h, areaB = b.inImage.w * b.inImage.h;
+  if (Math.abs(ra - rb) / ra > 0.06 || Math.abs(areaA - areaB) / Math.max(areaA, areaB) > 0.1) return false;
+  var N = 40;
+  function grid(o) {
+    var g = new Uint8Array(N * N);
+    for (var y = 0; y < N; y++) for (var x = 0; x < N; x++)
+      g[y * N + x] = o.mask[Math.min(o.mh - 1, Math.floor((y + 0.5) / N * o.mh)) * o.mw + Math.min(o.mw - 1, Math.floor((x + 0.5) / N * o.mw))];
+    return g;
+  }
+  var ga = grid(a), gb = grid(b);
+  function iou(flip) {
+    var both = 0, any = 0;
+    for (var y = 0; y < N; y++) for (var x = 0; x < N; x++) {
+      var p = ga[y * N + x], q = gb[y * N + (flip ? N - 1 - x : x)];
+      if (p && q) both++; if (p || q) any++;
+    }
+    return any ? both / any : 0;
+  }
+  return Math.max(iou(false), iou(true)) > 0.93;
 }

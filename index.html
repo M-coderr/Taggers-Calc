@@ -9,7 +9,7 @@
 <link rel="manifest" href="lib/app/manifest.json" />
 <link rel="icon" href="lib/app/icon-192.png" />
 <link rel="apple-touch-icon" href="lib/app/icon-180.png" />
-<link rel="stylesheet" href="styles.css?v=2.5.7" />
+<link rel="stylesheet" href="styles.css?v=2.7.0" />
 <script>
 // Chrome offers installing before the app has loaded, so keep the offer for the Install button.
 window.addEventListener("beforeinstallprompt", function(e) {
@@ -50,9 +50,10 @@ window.addEventListener("beforeinstallprompt", function(e) {
 <script src="engine/wasteEngine.js?v=2.4.0"></script>
 <script src="engine/costingEngine.js?v=2.5.0"></script>
 <script src="engine/multiTagEngine.js?v=2.5.0"></script>
-<script src="engine/tagShape.js?v=2.6.0"></script>
-<script src="engine/sizeReader.js?v=2.6.0"></script>
-<script src="engine/layoutPdf.js?v=2.6.0"></script>
+<script src="engine/tagShape.js?v=2.7.0"></script>
+<script src="engine/sizeReader.js?v=2.7.0"></script>
+<script src="engine/layoutPdf.js?v=2.7.0"></script>
+<script src="engine/orderSet.js?v=2.7.0"></script>
 <script src="engine/layoutRegressionTests.js?v=2.4.0"></script>
 
 <script type="text/babel" data-presets="react">
@@ -1840,6 +1841,147 @@ function TagShapeField(props) {
   );
 }
 
+// Order set: 2-3 tag pieces in one order, the same quantity each. Pieces come from
+// an artwork (back sides and mock-ups left out) or are typed in.
+var SET_COLORS = ["#e53935", "#1e88e5", "#43a047"];
+function OrderSetField(props) {
+  var pieces = props.pieces, setPieces = props.setPieces;
+  var art_state = React.useState(null), art = art_state[0], setArt = art_state[1];
+  var err_state = React.useState(""), err = err_state[0], setErr = err_state[1];
+  var inputRef = React.useRef(null);
+
+  function newPiece(i, extra) {
+    return Object.assign({ id: "p" + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), name: "Piece " + (i + 1), l: 0, w: 0, shape: null, paperKey: props.defaultPaperKey, lam: "same", group: -1 }, extra || {});
+  }
+  function renumber(list) { return list.map(function(p, i) { return /^Piece \d+$/.test(p.name) ? Object.assign({}, p, { name: "Piece " + (i + 1) }) : p; }); }
+  function pieceFromGroup(g, gi, i) {
+    var s = g.sizeLabel;
+    var shape = Object.assign({}, g.shape, { src: art ? art.src : null, name: "artwork" });
+    return newPiece(i, { group: gi, shape: shape, l: s ? Math.round(s.a * 1000) / 1000 : 0, w: s ? Math.round(s.b * 1000) / 1000 : 0, sizeNote: s ? (s.ratioOff > 0.15 ? "check" : "read") : "none" });
+  }
+  function update(i, patch) { setPieces(pieces.map(function(p, k) { return k === i ? Object.assign({}, p, patch) : p; })); }
+  function remove(i) { setPieces(renumber(pieces.filter(function(_, k) { return k !== i; }))); }
+
+  function onFile(e) {
+    var f = e.target.files && e.target.files[0];
+    e.target.value = "";
+    if (!f) return;
+    if (!/^image\//.test(f.type)) { setErr("Choose a picture: JPG, PNG or SVG."); return; }
+    setErr("");
+    var reader = new FileReader();
+    reader.onload = function() {
+      var img = new Image();
+      img.onload = function() {
+        var src = reader.result;
+        var tags = typeof traceAllTags === "function" ? traceAllTags(img, 75) : [];
+        if (!tags.length) { setErr("No tags found in this picture. Add the pieces by hand."); setArt(null); return; }
+        var a = { src: src, img: img, tags: tags, status: "reading", groups: findOrderPieces(tags, [], img.naturalWidth, img.naturalHeight) };
+        setArt(a);
+        var done = function(labels) {
+          var groups = findOrderPieces(tags, labels || [], img.naturalWidth, img.naturalHeight);
+          setArt(function(cur) { return cur && cur.src === src ? Object.assign({}, cur, { status: labels ? "done" : "failed", groups: groups }) : cur; });
+          var list = [];
+          groups.forEach(function(g, gi) { if (g.selected && list.length < 3) list.push(Object.assign(pieceFromGroup(g, gi, list.length), { shape: Object.assign({}, g.shape, { src: src, img: img, name: f.name }) })); });
+          setArt(function(cur) { return cur && cur.src === src ? Object.assign({}, cur, { foundCount: groups.filter(function(g) { return g.selected; }).length }) : cur; });
+          setPieces(list.length ? list : [newPiece(0)]);
+        };
+        if (typeof readArtworkSizes === "function") readArtworkSizes(img).then(done, function() { done(null); });
+        else done(null);
+      };
+      img.onerror = function() { setErr("That picture could not be opened."); };
+      img.src = reader.result;
+    };
+    reader.readAsDataURL(f);
+  }
+
+  // Tap a tag on the picture: add its piece, or take it out.
+  function onPick(e) {
+    if (!art || art.status === "reading") return;
+    var box = e.currentTarget.getBoundingClientRect();
+    var x = (e.clientX - box.left) / box.width, y = (e.clientY - box.top) / box.height;
+    var gi = art.groups.findIndex(function(g) { return g.members.some(function(m) { var b = m.inImage; return x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h; }); });
+    if (gi < 0) return;
+    var at = pieces.findIndex(function(p) { return p.group === gi; });
+    if (at >= 0) { remove(at); return; }
+    if (pieces.length >= 3) { setErr("An order set has up to 3 pieces. Take one out first."); return; }
+    setErr("");
+    var g = art.groups[gi];
+    var blank = pieces.findIndex(function(p) { return !(p.l > 0) && !(p.w > 0) && p.group < 0; });
+    var p = Object.assign(pieceFromGroup(g, gi, pieces.length), { shape: Object.assign({}, g.shape, { src: art.src, img: art.img }) });
+    setPieces(renumber(blank >= 0 ? pieces.map(function(q, k) { return k === blank ? Object.assign(p, { id: q.id }) : q; }) : pieces.concat([p])));
+  }
+
+  var paperOpts = props.paperOptions || [];
+  return (
+    <div className="tc-field tc-set" role="group" aria-label="Order set pieces">
+      <span className="tc-field-label">Pieces in this order</span>
+      <div className="tc-choice-row" style={{ marginBottom: 0 }}>
+        <div className="tc-choice tc-choice-active" onClick={function() { inputRef.current && inputRef.current.click(); }}>{art ? "Change artwork" : "Find pieces in artwork"}</div>
+        <div className={"tc-choice" + (pieces.length >= 3 ? " tc-choice-off" : "")} aria-disabled={pieces.length >= 3} onClick={function() { if (pieces.length < 3) setPieces(pieces.concat([newPiece(pieces.length)])); }}>Add piece by hand</div>
+      </div>
+      <input ref={inputRef} type="file" accept="image/*,.svg" hidden onChange={onFile} />
+      {err && <span className="tc-field-hint tc-shape-err" role="alert">{err}</span>}
+      {art && (
+        <div className="tc-shape">
+          <svg viewBox="0 0 100 100" preserveAspectRatio="none" className="tc-shape-pic" role="img" aria-label="Artwork with the pieces found. Tap a tag to add it to the order or take it out." onClick={onPick}
+            style={{ aspectRatio: (art.img.naturalWidth || 1) + " / " + (art.img.naturalHeight || 1) }}>
+            <image href={art.src} x="0" y="0" width="100" height="100" preserveAspectRatio="none" />
+            {art.groups.map(function(g, gi) {
+              var pi = pieces.findIndex(function(p) { return p.group === gi; });
+              var col = pi >= 0 ? SET_COLORS[pi % 3] : "#9aa7b8";
+              return g.members.map(function(m, mi) {
+                var b = m.inImage;
+                return <path key={gi + "-" + mi} d={shapePathD(m.pts, b.x * 100, b.y * 100, b.w * 100, b.h * 100, 0, false)}
+                  fill={pi >= 0 ? "rgba(255,194,71,0.16)" : "none"} stroke={col} strokeWidth={pi >= 0 ? 2.5 : 1.5} strokeDasharray={pi >= 0 ? undefined : "4 3"} vectorEffect="non-scaling-stroke" />;
+              });
+            })}
+          </svg>
+          <span className="tc-field-hint" role="status">
+            {art.status === "reading" ? "Finding the pieces and reading their sizes…"
+              : (art.foundCount > 3 ? art.foundCount + " pieces found; the first 3 are added, as a set has up to 3. " : (art.foundCount || 0) + " piece" + (art.foundCount === 1 ? "" : "s") + " found. ")
+                + "Coloured lines are costed, dashed ones are not (back sides and mock-ups). Tap a tag to add it or take it out."}
+          </span>
+        </div>
+      )}
+      {pieces.map(function(p, i) {
+        var col = SET_COLORS[i % 3];
+        return (
+          <div key={p.id} className="tc-set-piece" style={{ borderLeftColor: col }}>
+            <div className="tc-set-head">
+              <strong style={{ color: col }}>{p.name}</strong>
+              {p.shape && !p.shape.isRect && <span className="tc-set-badge">shaped</span>}
+              {pieces.length > 1 && <button type="button" className="tc-multi-tag-del" onClick={function() { remove(i); }} aria-label={"Remove " + p.name}><Trash2 size={14} /></button>}
+            </div>
+            <div className="tc-row">
+              <Field label="Length"><NumberInput value={p.l} onChange={function(v) { update(i, { l: v, sizeNote: null }); }} suffix="in" /></Field>
+              <Field label="Width"><NumberInput value={p.w} onChange={function(v) { update(i, { w: v, sizeNote: null }); }} suffix="in" /></Field>
+            </div>
+            {p.sizeNote === "read" && <span className="tc-field-hint tc-shape-ok">Size read from the artwork. Check it.</span>}
+            {p.sizeNote === "check" && <span className="tc-field-hint tc-shape-err">Size read from the artwork, but the drawing's proportions differ. Check it.</span>}
+            {p.sizeNote === "none" && <span className="tc-field-hint tc-shape-err">No size found for this piece. Type it in.</span>}
+            <div className="tc-row">
+              <label className="tc-field"><span className="tc-field-label">Paper</span>
+                <select className="tc-agent-select" value={p.paperKey} onChange={function(e) { update(i, { paperKey: e.target.value }); }}>
+                  <option value="">Pick a sheet</option>
+                  {paperOpts.map(function(o) { return <option key={o.key} value={o.key}>{o.label}</option>; })}
+                </select>
+              </label>
+              <label className="tc-field"><span className="tc-field-label">Lamination</span>
+                <select className="tc-agent-select" value={p.lam} onChange={function(e) { update(i, { lam: e.target.value }); }}>
+                  <option value="same">Same as order</option>
+                  <option value="on">Matt lamination</option>
+                  <option value="off">No lamination</option>
+                </select>
+              </label>
+            </div>
+          </div>
+        );
+      })}
+      <span className="tc-field-hint">Every piece is made in the order quantity below. Pieces on the same paper share one die when that is cheaper.</span>
+    </div>
+  );
+}
+
 function SplashScreen() {
   var stages = [
     { pct: 22, label: "Initializing Nesting CAD Engine..." },
@@ -2028,6 +2170,13 @@ function TagCostingCalculator() {
   var cutMethod_state = useState("die");
   var cutMethod = cutMethod_state[0], setCutMethod = cutMethod_state[1];
   var isFlash = jobMode === "single" && cutMethod === "flash";
+  // Order set: pieces, the costed set, and which of its jobs the layout shows.
+  var orderPieces_state = useState([]);
+  var orderPieces = orderPieces_state[0], setOrderPieces = orderPieces_state[1];
+  var setResult_state = useState(null);
+  var setResult = setResult_state[0], setSetResult = setResult_state[1];
+  var setJobIdx_state = useState(0);
+  var setJobIdx = setJobIdx_state[0], setSetJobIdx = setJobIdx_state[1];
   var tagShape_state = useState(null);
   var tagShape = tagShape_state[0], setTagShape = tagShape_state[1];
   // The shape used for nesting and drawing: single-tag die jobs only, not plain rectangles.
@@ -2363,8 +2512,10 @@ function TagCostingCalculator() {
     setLayoutCandidates([]);
     setCalc(null);
     setAltIdx(0);
+    setSetResult(null);
+    setSetJobIdx(0);
   }, [
-    jobMode, multiTags, removeSameTagBleed, cutMethod, activeShape,
+    jobMode, multiTags, orderPieces, removeSameTagBleed, cutMethod, activeShape,
     sheetL, sheetW, sheetRate, selectedSheetId, tagL, tagW, cuttingOverlapMM, insideMarginMM,
     printMethod, colors, lamination, repeatDie, foil, foilL, foilW, emboss, embossL, embossW, orderQty, marginPct, marginMode, effectiveMarginPct, transport,
     feedOffsetL, feedOffsetW, feedHandL, feedHandW, overridePieces, manualPiecesPerSheet, rates
@@ -2408,6 +2559,48 @@ function TagCostingCalculator() {
       isRotated: cand.optimization ? cand.optimization.isTagRotated : false,
     });
     return computeCosts(layoutObj, buildSingleCostParams(oIn, mIn));
+  }
+
+  // Papers an order-set piece can use: the sheet above (owner) and the catalogue.
+  var setPapers = useMemo(function() {
+    var map = {}, opts = [];
+    if (isOwner && Number(sheetL) > 0 && Number(sheetW) > 0) {
+      map.main = { l: Number(sheetL), w: Number(sheetW), rate: Number(sheetRate) || 0, label: sheetL + '" × ' + sheetW + '"' };
+      opts.push({ key: "main", label: "Sheet above (" + sheetL + " × " + sheetW + '")' });
+    }
+    sheetCatalogue.forEach(function(sc) {
+      map["cat:" + sc.id] = { l: Number(sc.l), w: Number(sc.w), rate: Number(sc.rate) || 0, label: String(sc.number) };
+      opts.push({ key: "cat:" + sc.id, label: String(sc.number) + (isOwner ? " (" + sc.l + " × " + sc.w + '")' : "") });
+    });
+    return { map: map, opts: opts };
+  }, [isOwner, sheetL, sheetW, sheetRate, sheetCatalogue]);
+  var defaultSetPaper = !isOwner && selectedSheetId ? "cat:" + selectedSheetId : (isOwner ? "main" : "");
+
+  function runOrderSet() {
+    var oIn = mm2in(Number(cuttingOverlapMM) || 0);
+    var mIn = mm2in(Number(insideMarginMM) || 0);
+    var base = buildSingleCostParams(oIn, mIn);
+    base.flashCut = false; base.tagShape = null;
+    var pcs = orderPieces.map(function(p) {
+      var print = {};
+      if (p.lam === "on") print.lamination = true;
+      if (p.lam === "off") print.lamination = false;
+      return { name: p.name, l: Number(p.l) || 0, w: Number(p.w) || 0, shape: p.shape && !p.shape.isRect ? p.shape : null, paperKey: p.paperKey || defaultSetPaper, print: print };
+    });
+    try {
+      return costOrderSet(pcs, setPapers.map, base, {
+        overlapIn: oIn, marginIn: mIn,
+        feedOffset: [Number(feedOffsetL) || 0, Number(feedOffsetW) || 0],
+        feedHand: [Number(feedHandL) || 0, Number(feedHandW) || 0],
+      });
+    } catch (e) { console.error("ORDER SET ERROR:", e); return null; }
+  }
+  function showSetJob(res, i) {
+    var job = res && res.jobs[i];
+    setSetJobIdx(i);
+    setLayoutCandidates(job ? job.result.candidates : []);
+    setCalc(job ? job.result.cost : null);
+    setAltIdx(0);
   }
 
   function runCalculation(chosenIdx) {
@@ -2463,6 +2656,7 @@ function TagCostingCalculator() {
   }
 
   function handleCalculateQuote() {
+    if (jobMode === "set") { handleCalculateSet(); return; }
     if (!isOwner && !selectedSheet) return;
     if (Number(sheetL) <= 0 || Number(sheetW) <= 0) return;
     if (jobMode === "single" && (Number(tagL) <= 0 || Number(tagW) <= 0)) return;
@@ -2517,7 +2711,99 @@ function TagCostingCalculator() {
     }
   }
 
+  function handleCalculateSet() {
+    var res = runOrderSet();
+    setSetResult(res);
+    setHasCalculated(true);
+    setShowRightPalette(true);
+    showSetJob(res, 0);
+    if (phone && res && res.jobs.length) setTimeout(function() {
+      var results = resultsRef.current, price = document.querySelector(".db-price");
+      if (results && price) window.scrollTo({ top: results.getBoundingClientRect().top + window.scrollY - price.offsetHeight, behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+    }, 60);
+    if (!res || !res.jobs.length || res.errors.length) return;
+    var finishingParts = [];
+    if (lamination) finishingParts.push("Matt lam");
+    if (foil) finishingParts.push("Foil (" + foilL + 'x' + foilW + '")');
+    if (emboss) finishingParts.push("Emboss (" + embossL + 'x' + embossW + '")');
+    finishingParts.push(repeatDie ? "Repeat Die" : "New Die");
+    var entry = {
+      id: "q_" + Date.now() + "_" + Math.random().toString(36).slice(2, 6),
+      date: new Date().toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" }),
+      time: new Date().toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" }),
+      username: session ? session.username : "owner",
+      userName: session ? session.name : "Owner",
+      userRole: session ? session.role : "OWNER",
+      sheet: res.jobs.map(function(j) { return j.paper.label; }).filter(function(v, i, a) { return a.indexOf(v) === i; }).join(" + "),
+      tagSize: "Set of " + orderPieces.length + " (" + orderSetPieceText() + ")",
+      orderQty: res.qty,
+      printMethod: printMethod === "offset" ? "Offset" : ("Screen (" + colors + " col)"),
+      lamination: finishingParts.join(" / "),
+      repeatDie: repeatDie ? "Yes" : "No",
+      sellingPrice: res.total,
+      pricePerTag: res.perSet,
+      costPerTag: null,
+      sheetsNeeded: res.jobs.reduce(function(a, j) { return a + (j.result.cost.sheetsNeeded || 0); }, 0),
+      totalPieces: res.jobs.reduce(function(a, j) { return a + (j.result.cost.totalPieces || 0); }, 0),
+      isMultiTag: false,
+      isSet: true,
+      setJobs: res.jobs.map(function(j) { return { paper: j.paper.label, kind: j.kind, pieces: j.pieces.map(function(p) { return p.name + " " + p.l + "x" + p.w; }).join(" + "), price: j.result.cost.sellingPrice, sheets: j.result.cost.sheetsNeeded }; }),
+      thumb: orderSetThumb(),
+    };
+    FB.addQuote(entry, session).catch(function(e) { setSyncError("the quote was not added to history. " + e.message); });
+  }
+  // One PDF for the set: a page per job, drawn from that job's layout.
+  function handleExportSetPdf() {
+    if (!setResult || !setResult.jobs.length || typeof drawLayoutPage !== "function") return;
+    var keep = setJobIdx, pages = [], d = new Date();
+    var stamp = d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
+    function step(i) {
+      if (i >= setResult.jobs.length) {
+        showSetJob(setResult, keep);
+        exportLayoutPdfPages(pages, "Coster-set-" + stamp + ".pdf");
+        return;
+      }
+      showSetJob(setResult, i);
+      setTimeout(function() {
+        var shell = document.querySelector(".cad-canvas-center .lp-shell") || document.querySelector(".lp-shell");
+        var j = setResult.jobs[i];
+        var note = "Job " + (i + 1) + " of " + setResult.jobs.length + ": " + (j.kind === "combo" ? "shared die for " : "own die for ") + j.pieces.map(function(p) { return p.name + " " + p.l + " × " + p.w + '"'; }).join(" + ") + ", " + num(setResult.qty, 0) + " each.";
+        if (!shell) { step(i + 1); return; }
+        drawLayoutPage(shell, note, "Job " + (i + 1) + ": " + j.paper.label).then(function(cv) { pages.push(cv); step(i + 1); }, function() { step(i + 1); });
+      }, 450);
+    }
+    step(0);
+  }
+  function orderSetPieceText() {
+    return orderPieces.map(function(p) { return p.name + ": " + p.l + "x" + p.w + '"' + (p.shape && !p.shape.isRect ? " shaped" : ""); }).join(", ");
+  }
+  // A small picture of the artwork, kept with the quote.
+  function orderSetThumb() {
+    try {
+      var withArt = orderPieces.find(function(p) { return p.shape && p.shape.src; });
+      var img = withArt && withArt.shape.img;
+      if (!img) return null;
+      var k = 160 / Math.max(img.naturalWidth, img.naturalHeight), cv = document.createElement("canvas");
+      cv.width = Math.round(img.naturalWidth * k); cv.height = Math.round(img.naturalHeight * k);
+      var g = cv.getContext("2d"); g.fillStyle = "#fff"; g.fillRect(0, 0, cv.width, cv.height); g.drawImage(img, 0, 0, cv.width, cv.height);
+      return cv.toDataURL("image/jpeg", 0.7);
+    } catch (e) { return null; }
+  }
+
   function handleSelectAltCandidate(idx) {
+    if (jobMode === "set") {
+      setAltIdx(idx);
+      var job = setResult && setResult.jobs[setJobIdx];
+      var cand = job && job.result.candidates[idx];
+      if (cand) {
+        try {
+          var cost = job.kind === "combo" ? computeMultiTagCosts(cand, job.result.list, Object.assign({}, job.result.params, { removeSameTagBleed: false }))
+            : computeCosts(Object.assign({}, cand, { autoPiecesPerSheet: cand.totalPieces, isRotated: cand.optimization ? cand.optimization.isTagRotated : false }), job.result.params);
+          setCalc(cost);
+        } catch (e) {}
+      }
+      return;
+    }
     setAltIdx(idx);
     var res = runCalculation(idx);
     if (res && res.candidates && res.candidates.length > 0) {
@@ -2535,6 +2821,32 @@ function TagCostingCalculator() {
   var copiedText = copiedText_state[0], setCopiedText = copiedText_state[1];
 
   function buildOrderFormText(customCalc) {
+    if (jobMode === "set" && setResult && setResult.jobs.length && !customCalc) {
+      var finishesS = [];
+      if (lamination) finishesS.push("Matt Lamination");
+      if (foil) finishesS.push("Foil Stamping");
+      if (emboss) finishesS.push("Embossing");
+      finishesS.push(repeatDie ? "Repeat Die" : "New Die");
+      var setLines = [
+        "🏷️ *TAG SET QUOTE*",
+        "----------------------------------",
+        "📦 *Order*: " + num(setResult.qty, 0) + " sets of " + orderPieces.length + " pieces",
+        "🎨 *Printing*: " + (printMethod === "offset" ? "Offset Printing" : ("Screen Printing (" + colors + " color" + (colors > 1 ? "s" : "") + ")")),
+        "✨ *Finishing*: " + finishesS.join(", "),
+        "----------------------------------",
+        "📋 *PIECES*:"
+      ];
+      orderPieces.forEach(function(p) {
+        var paper = setPapers.map[p.paperKey || defaultSetPaper];
+        setLines.push("• *" + p.name + "*: " + p.l + '" × ' + p.w + '"' + (p.shape && !p.shape.isRect ? " (shaped)" : "") + (paper ? " on " + paper.label : "") + (p.lam === "on" ? ", matt lamination" : p.lam === "off" ? ", no lamination" : ""));
+      });
+      setLines.push("----------------------------------");
+      setLines.push("💰 *Price Per Set*: " + inr(setResult.perSet));
+      setLines.push("💰 *Total*: " + inr(setResult.total));
+      setLines.push("----------------------------------");
+      setLines.push("👤 *Quoted By*: " + (session ? session.name : "Owner"));
+      return setLines.join("\n");
+    }
     var c = customCalc || calc;
     if (!c) return "";
     var sheetName = selectedSheet ? selectedSheet.number : (sheetL + '" × ' + sheetW + '"');
@@ -2687,7 +2999,7 @@ function TagCostingCalculator() {
       var savedTags = saved && saved.isMultiTag ? String(saved.tagSize).replace(/^Combo \(/, "").replace(/\)$/, "").split(", ") : null;
       var specs = saved ? [
         ["Sheet", saved.sheet],
-        [savedTags ? "Tags on die" : "Tag size", savedTags || saved.tagSize],
+        [saved.isSet ? "Pieces" : savedTags ? "Tags on die" : "Tag size", saved.isSet ? String(saved.tagSize).replace(/^Set of \d+ \(/, "").replace(/\)$/, "").split(", ") : (savedTags || saved.tagSize)],
         ["Printing", saved.printMethod],
         ["Finishing", saved.lamination]
       ] : [
@@ -2724,7 +3036,7 @@ function TagCostingCalculator() {
       var dateStr = new Date().toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" });
       put("Coster", left, 54, 600, 16, SOFT);
       put(saved ? saved.date : dateStr, right, 54, 400, 15, SOFT, "right");
-      put(num(saved ? saved.orderQty : isCombo ? calc.totalTags : jobQty, 0) + (isCombo ? " tags made" : " tags"), left, 108, 700, 42, WHITE, "left", right - left);
+      put(num(saved ? saved.orderQty : isCombo ? calc.totalTags : jobQty, 0) + (saved && saved.isSet ? " sets" : isCombo ? " tags made" : " tags"), left, 108, 700, 42, WHITE, "left", right - left);
 
       var y = 142;
       specs.forEach(function(s) {
@@ -2763,7 +3075,7 @@ function TagCostingCalculator() {
         put("Total order price", left, priceY + 34, 600, 16, NAVY);
         put(inr(calc.sellingPrice), left, priceY + 82, 700, 42, NAVY, "left", right - left);
       } else {
-        put(savedTags ? "Average per tag" : "Price per tag", left, priceY + 34, 600, 16, NAVY);
+        put(saved && saved.isSet ? "Price per set" : savedTags ? "Average per tag" : "Price per tag", left, priceY + 34, 600, 16, NAVY);
         put(inr(saved ? saved.pricePerTag : calc.pricePerTag), left, priceY + 82, 700, 42, NAVY, "left", 220);
         put("Total order price", right, priceY + 34, 600, 16, NAVY, "right");
         put(inr(saved ? saved.sellingPrice : calc.sellingPrice), right, priceY + 80, 700, 28, NAVY, "right", 250);
@@ -2861,6 +3173,7 @@ function TagCostingCalculator() {
 
   useEffect(function() {
     if (layoutCandidates && layoutCandidates.length > 0) return;
+    if (jobMode === "set") { setPreviewCandidates([]); setPreviewCandidate(null); return; }
     if (!isOwner && !selectedSheet) return;
     var timer = setTimeout(function() {
       try {
@@ -2915,6 +3228,16 @@ function TagCostingCalculator() {
   }, [layoutCandidates, isOwner, selectedSheet, sheetL, sheetW, jobMode, multiTags, tagL, tagW, cuttingOverlapMM, insideMarginMM, printMethod, feedOffsetL, feedOffsetW, feedHandL, feedHandW, removeSameTagBleed, cutMethod, orderQty, overridePieces, manualPiecesPerSheet, sheetRate, colors, lamination, transport, repeatDie, foil, foilL, foilW, emboss, embossL, embossW]);
 
   var displayCandidate = selectedC || previewCandidate;
+  // What the layout drawing shows: in an order set, the job picked from the set.
+  var setJob = jobMode === "set" && setResult ? setResult.jobs[setJobIdx] || null : null;
+  var pvMulti = setJob ? setJob.kind === "combo" : jobMode === "multi";
+  var pvMultiTags = setJob && setJob.kind === "combo" ? setJob.result.list : multiTags;
+  var pvSheetL = setJob ? setJob.paper.l : sheetL, pvSheetW = setJob ? setJob.paper.w : sheetW;
+  var pvShape = setJob ? (function() {
+    var pc = setJob.pieces[0];
+    if (setJob.kind !== "single" || !pc.shape) return null;
+    return { pts: orientShape(pc.shape, pc.l, pc.w).pts, tagL: pc.l, tagW: pc.w };
+  })() : (jobMode === "single" ? previewShape : null);
   var sheetIsWhole = !!calc && !(displayCandidate && displayCandidate.isMixed) && isWholeSheet(calc.autoPiecesPerSheet, calc.pieceL, calc.pieceW, sheetL, sheetW);
 
   // Cost of every offered layout, side by side (owner only). Any input change clears
@@ -2928,7 +3251,10 @@ function TagCostingCalculator() {
 
   var missingInput = !storageReady ? "Loading your rates..." : !isOwner && !selectedSheet ? "Pick a sheet number to start."
     : (Number(sheetL) <= 0 || Number(sheetW) <= 0) ? "Enter the sheet size to start."
-    : (jobMode === "single" && (Number(tagL) <= 0 || Number(tagW) <= 0)) ? "Enter the tag size to start." : "";
+    : (jobMode === "single" && (Number(tagL) <= 0 || Number(tagW) <= 0)) ? "Enter the tag size to start."
+    : (jobMode === "set" && orderPieces.length === 0) ? "Add the pieces of the order to start."
+    : (jobMode === "set" && orderPieces.some(function(p) { return !(Number(p.l) > 0 && Number(p.w) > 0); })) ? "Enter the size of every piece to start."
+    : (jobMode === "set" && orderPieces.some(function(p) { return !setPapers.map[p.paperKey || defaultSetPaper]; })) ? "Pick the paper for every piece to start." : "";
 
   var visibleHistory = quoteHistory;
 
@@ -3118,12 +3444,12 @@ function TagCostingCalculator() {
                                 <span style={{ fontSize: 14, opacity: 0.7, marginLeft: 4 }}>({item.userRole})</span>
                               </td>
                               <td>{item.sheet}</td>
-                              <td>{item.tagSize}</td>
+                              <td>{item.thumb && <img src={item.thumb} alt="" className="tc-history-thumb" />}{item.tagSize}</td>
                               <td>{num(item.orderQty, 0)}</td>
                               <td>{item.printMethod}</td>
                               <td>{item.lamination}</td>
                               <td className="tc-history-price">{inr(item.sellingPrice)}</td>
-                              <td>{inr(item.pricePerTag)}</td>
+                              <td>{inr(item.pricePerTag)}{item.isSet ? " /set" : ""}</td>
                               <td>
                                 <button
                                   type="button"
@@ -3179,6 +3505,7 @@ function TagCostingCalculator() {
                     <button type="button" className="cad-tool-btn" onClick={function() {
                       var shell = document.querySelector(".cad-canvas-center .lp-shell") || document.querySelector(".lp-shell");
                       var note = document.querySelector(".lp-cut-note");
+                      if (jobMode === "set" && setResult && setResult.jobs.length) { handleExportSetPdf(); return; }
                       if (!shell || typeof exportLayoutPdf !== "function") { window.print(); return; }
                       var d = new Date(), stamp = d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
                       exportLayoutPdf(shell, "Coster-layout-" + stamp + ".pdf", note ? note.textContent.trim() : "").catch(function() { window.print(); });
@@ -3193,23 +3520,37 @@ function TagCostingCalculator() {
                     <button type="button" onClick={function() { setTagL(suggestedLayout.tagL); setTagW(suggestedLayout.tagW); }}>Use this size</button>
                   </div>
                 )}
+                {jobMode === "set" && setResult && setResult.jobs.length > 0 && (
+                  <div className="tc-set-jobs" role="group" aria-label="Jobs in this order set">
+                    <div className="tc-set-jobs-title">This order set makes {setResult.jobs.length} job{setResult.jobs.length === 1 ? "" : "s"}. Tap one to see its layout.</div>
+                    {setResult.jobs.map(function(j, ji) {
+                      return (
+                        <button key={ji} type="button" className={"tc-set-job" + (ji === setJobIdx ? " tc-set-job-active" : "")} aria-pressed={ji === setJobIdx} onClick={function() { showSetJob(setResult, ji); }}>
+                          <span className="tc-set-job-head"><strong>Job {ji + 1}: {j.paper.label}</strong><span>{inr(j.result.cost.sellingPrice)}</span></span>
+                          <span>{j.kind === "combo" ? "Shared die: " : "Own die: "}{j.pieces.map(function(p) { return p.name + " (" + p.l + " × " + p.w + '")'; }).join(" + ")}</span>
+                          <span className="tc-set-job-note">{(isOwner ? num(j.result.cost.sheetsNeeded, 0) + " sheets. " : "") + (j.note || "") + (isOwner && j.altPrice ? " Other way: " + inr(j.altPrice) + (j.kind === "single" ? " for the pieces together" : "") + "." : "")}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
                 {displayCandidate ? (
                   <MemoLayoutPreview title="Layout Preview"
                     viewMode={studioViewMode}
                     onViewModeChange={setStudioViewMode}
-                    isMultiTag={jobMode === "multi"}
-                    multiTagsList={multiTags}
+                    isMultiTag={pvMulti}
+                    multiTagsList={pvMultiTags}
                     removeSameTagBleed={removeSameTagBleed}
                     flashCut={isFlash}
                     selectedC={displayCandidate}
-                    tagShape={jobMode === "single" ? previewShape : null}
-                    sheetLength={sheetL} sheetWidth={sheetW}
+                    tagShape={pvShape}
+                    sheetLength={pvSheetL} sheetWidth={pvSheetW}
                     pieceLength={displayCandidate ? displayCandidate.pieceL : (calc ? calc.pieceL : sheetL)}
                     pieceWidth={displayCandidate ? displayCandidate.pieceW : (calc ? calc.pieceW : sheetW)}
                     piecesAcross={displayCandidate ? displayCandidate.n : (calc ? calc.n : 1)}
                     piecesDown={displayCandidate ? displayCandidate.m : (calc ? calc.m : 1)}
-                    tagLength={displayCandidate ? (displayCandidate.isMultiTag && multiTags[0] ? multiTags[0].l : displayCandidate.TL) : (calc ? calc.TL : tagL)}
-                    tagWidth={displayCandidate ? (displayCandidate.isMultiTag && multiTags[0] ? multiTags[0].w : displayCandidate.TW) : (calc ? calc.TW : tagW)}
+                    tagLength={displayCandidate ? (displayCandidate.isMultiTag && pvMultiTags[0] ? pvMultiTags[0].l : displayCandidate.TL) : (calc ? calc.TL : tagL)}
+                    tagWidth={displayCandidate ? (displayCandidate.isMultiTag && pvMultiTags[0] ? pvMultiTags[0].w : displayCandidate.TW) : (calc ? calc.TW : tagW)}
                     tagsAcross={displayCandidate ? displayCandidate.tagsRows : (calc ? calc.tagsRows : 1)}
                     tagsDown={displayCandidate ? displayCandidate.tagsCols : (calc ? calc.tagsCols : 1)}
                     renderTagsAcross={displayCandidate && displayCandidate.optimization ? displayCandidate.optimization.renderCols : (calc ? calc.tagsCols : 1)}
@@ -3227,7 +3568,7 @@ function TagCostingCalculator() {
                     tagRotated={displayCandidate && displayCandidate.optimization ? displayCandidate.optimization.isTagRotated : false}
                     orientation={(displayCandidate && displayCandidate.isRotated) ? "Tag rotated 90deg" : "Tag as entered"}
                     totalSheets={calc ? calc.sheetsNeeded : 0}
-                    quantity={jobQty}
+                    quantity={setJob ? Number(orderQty) || 0 : jobQty}
                     feedDirection={printMethod === "offset" ? "Offset press feed" : "Screen-print feed"} />
                 ) : (
                   <div className="cad-empty-board">
@@ -3329,6 +3670,13 @@ function TagCostingCalculator() {
                 >
                   Multi-Tag Die (Combo)
                 </button>
+                <button
+                  type="button"
+                  className={"tc-mode-tab" + (jobMode === "set" ? " tc-mode-tab-active" : "")}
+                  onClick={function() { setJobMode("set"); if (!orderPieces.length) setOrderPieces([{ id: "p0", name: "Piece 1", l: 0, w: 0, shape: null, paperKey: defaultSetPaper, lam: "same", group: -1 }]); }}
+                >
+                  Order Set
+                </button>
               </div>
               {jobMode === "single" ? (
                 <>
@@ -3351,6 +3699,8 @@ function TagCostingCalculator() {
                   </span>}
                 </Field>
                 </>
+              ) : jobMode === "set" ? (
+                <OrderSetField pieces={orderPieces} setPieces={setOrderPieces} paperOptions={setPapers.opts} defaultPaperKey={defaultSetPaper} />
               ) : (
                 <div className="tc-multi-tags-wrap">
                   {(() => {
@@ -3564,9 +3914,9 @@ function TagCostingCalculator() {
               <div className="tc-input-card">
               <div className="tc-section-title"><Truck /> Order</div>
               <div className="tc-row">
-                {jobMode === "single" ? (
-                  <Field label="Order quantity">
-                    <NumberInput value={orderQty} onChange={setOrderQty} min={1} step={1} suffix="tags" />
+                {jobMode !== "multi" ? (
+                  <Field label={jobMode === "set" ? "Order quantity (sets)" : "Order quantity"} hint={jobMode === "set" ? "Each piece is made in this quantity" : undefined}>
+                    <NumberInput value={orderQty} onChange={setOrderQty} min={1} step={1} suffix={jobMode === "set" ? "sets" : "tags"} />
                   </Field>
                 ) : (
                   <Field label="Total Order Quantity" hint="Sum of all tag designs entered above">
@@ -3591,7 +3941,20 @@ function TagCostingCalculator() {
               </div>
                 </div>}
                 <section className="db-price" aria-label="Price" aria-live="polite">
-                  {hasCalculated && calc ? (<>
+                  {jobMode === "set" && hasCalculated && setResult && setResult.jobs.length && !setResult.errors.length ? (<>
+                    <div className="db-price-row">
+                      <span className="db-price-total">{inr(setResult.total)}</span>
+                      <span className="db-price-per">{inr(setResult.perSet)} per set</span>
+                    </div>
+                    <div>{num(setResult.qty, 0) + " sets of " + orderPieces.length + " pieces, " + setResult.jobs.length + " job" + (setResult.jobs.length === 1 ? "" : "s")}{isOwner ? ", " + num(setResult.jobs.reduce(function(a, j) { return a + (j.result.cost.sheetsNeeded || 0); }, 0), 0) + " sheets" : ""}</div>
+                    <div className="db-price-btns">
+                      <button type="button" className="db-solid" onClick={handleShareWhatsApp}><Share2 size={16} /> WhatsApp</button>
+                      <button type="button" onClick={handleExportSetPdf}><Printer size={16} /> PDF</button>
+                    </div>
+                  </>) : jobMode === "set" && hasCalculated ? (<>
+                    <div>{setResult && setResult.errors.length ? setResult.errors.join(". ") + "." : "This set could not be priced. Check the piece sizes and papers."}</div>
+                    <button type="button" className="db-solid" onClick={handleCalculateQuote} disabled><Calculator size={16} /> Calculate price</button>
+                  </>) : hasCalculated && calc ? (<>
                     <div className="db-price-row">
                       <span className="db-price-total">{inr(calc.sellingPrice)}</span>
                       <span className="db-price-per">{inr(calc.pricePerTag)} per tag{calc.isMultiTag ? " avg" : ""}</span>
@@ -3614,7 +3977,7 @@ function TagCostingCalculator() {
                 <h2>Cost table</h2>
                 {hasCalculated && calc && layoutCosts.length > 0 ? (<>
                   <CostTable costs={layoutCosts} candidates={layoutCandidates} selected={safeAltIdx} onPick={handleSelectAltCandidate}
-                    sheetL={sheetL} sheetW={sheetW} sheetRate={sheetRate} printMethod={printMethod} colors={colors} lamination={lamination} repeatDie={repeatDie}
+                    sheetL={pvSheetL} sheetW={pvSheetW} sheetRate={setJob ? setJob.paper.rate : sheetRate} printMethod={printMethod} colors={colors} lamination={lamination} repeatDie={repeatDie}
                     foil={foil} emboss={emboss} marginPct={marginPct} marginMode={marginMode} />
                   <div>
                     {calc.isMultiTag && calc.itemizedTags && (

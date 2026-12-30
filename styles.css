@@ -2537,3 +2537,18 @@ html, body {
   .lp-cut-note { color: #0f172a !important; font-size: 11px !important; margin: 3px 0 0 !important; }
   .lp-cut-note svg { stroke: #0f172a !important; }
 }
+
+/* Order set */
+.tc-set { gap: 10px; }
+.tc-set-piece { border-left: 4px solid #e53935; padding: 8px 0 4px 12px; display: flex; flex-direction: column; gap: 6px; }
+.tc-set-head { display: flex; align-items: center; gap: 8px; font-size: 15px; }
+.tc-set-head .tc-multi-tag-del { margin-left: auto; }
+.tc-set-badge { font-size: 12px; border: 1px solid #ffc247; color: #ffc247; padding: 0 6px; }
+.tc-set-jobs { display: flex; flex-direction: column; gap: 6px; margin: 0 0 10px; }
+.tc-set-jobs-title { font-weight: 700; color: #ffc247; }
+.tc-set-job { display: flex; flex-direction: column; gap: 2px; text-align: left; padding: 8px 12px; background: transparent; color: inherit; border: 1px solid #4a6ea3; cursor: pointer; font: inherit; }
+.tc-set-job-active { border-color: #ffc247; background: rgba(255, 194, 71, 0.08); }
+.tc-set-job-head { display: flex; justify-content: space-between; gap: 10px; }
+.tc-set-job-note { font-size: 13px; color: #b9cdea; }
+@media print { .tc-set-jobs { display: none !important; } }
+.tc-history-thumb { display: block; width: 64px; max-height: 64px; object-fit: contain; background: #fff; margin-bottom: 4px; }

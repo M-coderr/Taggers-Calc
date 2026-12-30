@@ -6,7 +6,26 @@
 // panel) and wrapped in a minimal PDF holding one JPEG.
 // ---------------------------------------------------------------------------
 
+var LAYOUT_PDF_PAGE = { mmW: 297, mmH: 210 };
+
 function exportLayoutPdf(shell, fileName, extraNote) {
+  return drawLayoutPage(shell, extraNote).then(function(cv) { downloadPdf(pagesToPdf([cv]), fileName); return cv; });
+}
+
+// Several pages in one PDF (an order set: one page per job).
+function exportLayoutPdfPages(canvases, fileName) { downloadPdf(pagesToPdf(canvases), fileName); }
+
+function downloadPdf(blob, fileName) {
+  var a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = fileName || "Coster-layout.pdf";
+  document.body.appendChild(a); a.click();
+  setTimeout(function() { URL.revokeObjectURL(a.href); a.remove(); }, 4000);
+}
+
+// Draw one landscape A4 page of the layout panel; resolves to the canvas.
+// heading, if given, replaces the title bar's "Sheet layout".
+function drawLayoutPage(shell, extraNote, heading) {
   var DPI = 200, PW = 297, PH = 210;                // A4 landscape, mm
   var W = Math.round(PW / 25.4 * DPI), H = Math.round(PH / 25.4 * DPI);
   var mm = DPI / 25.4;
@@ -30,8 +49,9 @@ function exportLayoutPdf(shell, fileName, extraNote) {
   g.fillStyle = "#12305c"; g.fillRect(x0, y, x1 - x0, barH);
   g.fillStyle = "#ffc247"; g.fillRect(x0, y + barH - 0.8 * mm, x1 - x0, 0.8 * mm);
   font(5 * mm, 800); g.fillStyle = "#fff"; g.textBaseline = "middle";
-  g.fillText("Sheet layout", x0 + 4 * mm, y + barH / 2);
-  var tw = g.measureText("Sheet layout").width;
+  var title = heading || "Sheet layout";
+  g.fillText(title, x0 + 4 * mm, y + barH / 2);
+  var tw = g.measureText(title).width;
   font(3.1 * mm, 500); g.fillStyle = "#dbe6f5";
   g.fillText(fit(txt(shell.querySelector(".lp-title-sub")), x1 - x0 - tw - 12 * mm), x0 + tw + 8 * mm, y + barH / 2);
   y += barH + 3 * mm;
@@ -100,27 +120,16 @@ function exportLayoutPdf(shell, fileName, extraNote) {
       g.drawImage(img, box.x + (box.w - dw) / 2, box.y + (box.h - dh) / 2, dw, dh);
       g.textBaseline = "middle";
       bottomLines.forEach(function(l, i) { font(3.1 * mm, l.w); g.fillStyle = l.c; g.fillText(fit(l.t, x1 - x0), x0, by + i * 5 * mm + 2.5 * mm); });
-      var jpeg = cv.toDataURL("image/jpeg", 0.92);
-      var blob = jpegToPdf(jpeg, W, H, PW / 25.4 * 72, PH / 25.4 * 72);
-      var a = document.createElement("a");
-      a.href = URL.createObjectURL(blob);
-      a.download = fileName || "Coster-layout.pdf";
-      document.body.appendChild(a); a.click();
-      setTimeout(function() { URL.revokeObjectURL(a.href); a.remove(); }, 4000);
-      resolve(blob);
+      resolve(cv);
     };
     img.onerror = function() { reject(new Error("Could not draw the layout")); };
     img.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(src);
   });
 }
 
-// One-page PDF holding a JPEG that fills the page (page size in points).
-function jpegToPdf(dataUrl, pxW, pxH, ptW, ptH) {
-  var bin = atob(dataUrl.split(",")[1]);
-  var jpg = new Uint8Array(bin.length);
-  for (var i = 0; i < bin.length; i++) jpg[i] = bin.charCodeAt(i);
-  var w = ptW.toFixed(2), h = ptH.toFixed(2);
-  var content = "q " + w + " 0 0 " + h + " 0 0 cm /Im0 Do Q";
+// A PDF with one landscape A4 page per canvas, each page one JPEG.
+function pagesToPdf(canvases) {
+  var ptW = (LAYOUT_PDF_PAGE.mmW / 25.4 * 72).toFixed(2), ptH = (LAYOUT_PDF_PAGE.mmH / 25.4 * 72).toFixed(2);
   var chunks = [], offsets = [], len = 0;
   function add(x) { if (typeof x === "string") { var u = new Uint8Array(x.length); for (var j = 0; j < x.length; j++) u[j] = x.charCodeAt(j) & 255; x = u; } chunks.push(x); len += x.length; }
   function obj(n, body, stream) {
@@ -129,15 +138,24 @@ function jpegToPdf(dataUrl, pxW, pxH, ptW, ptH) {
     if (stream) { add("stream\n"); add(stream); add("\nendstream\n"); }
     add("endobj\n");
   }
+  var n = canvases.length, kids = [];
+  // Objects: 1 catalog, 2 pages, then per page: page, image, content.
+  for (var i = 0; i < n; i++) kids.push((3 + i * 3) + " 0 R");
   add("%PDF-1.4\n%\xE2\xE3\xCF\xD3\n");
   obj(1, "<< /Type /Catalog /Pages 2 0 R >>");
-  obj(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>");
-  obj(3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 " + w + " " + h + "] /Resources << /XObject << /Im0 4 0 R >> >> /Contents 5 0 R >>");
-  obj(4, "<< /Type /XObject /Subtype /Image /Width " + pxW + " /Height " + pxH + " /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length " + jpg.length + " >>", jpg);
-  obj(5, "<< /Length " + content.length + " >>", content);
-  var xref = len;
-  var x = "xref\n0 6\n0000000000 65535 f \n";
-  for (var n = 1; n <= 5; n++) x += String(offsets[n]).padStart(10, "0") + " 00000 n \n";
-  add(x + "trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n" + xref + "\n%%EOF\n");
+  obj(2, "<< /Type /Pages /Kids [" + kids.join(" ") + "] /Count " + n + " >>");
+  canvases.forEach(function(cv, i) {
+    var bin = atob(cv.toDataURL("image/jpeg", 0.92).split(",")[1]);
+    var jpg = new Uint8Array(bin.length);
+    for (var k = 0; k < bin.length; k++) jpg[k] = bin.charCodeAt(k);
+    var pg = 3 + i * 3, content = "q " + ptW + " 0 0 " + ptH + " 0 0 cm /Im0 Do Q";
+    obj(pg, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 " + ptW + " " + ptH + "] /Resources << /XObject << /Im0 " + (pg + 1) + " 0 R >> >> /Contents " + (pg + 2) + " 0 R >>");
+    obj(pg + 1, "<< /Type /XObject /Subtype /Image /Width " + cv.width + " /Height " + cv.height + " /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length " + jpg.length + " >>", jpg);
+    obj(pg + 2, "<< /Length " + content.length + " >>", content);
+  });
+  var total = 3 + n * 3, xref = len;
+  var x = "xref\n0 " + total + "\n0000000000 65535 f \n";
+  for (var o = 1; o < total; o++) x += String(offsets[o]).padStart(10, "0") + " 00000 n \n";
+  add(x + "trailer\n<< /Size " + total + " /Root 1 0 R >>\nstartxref\n" + xref + "\n%%EOF\n");
   return new Blob(chunks, { type: "application/pdf" });
 }
