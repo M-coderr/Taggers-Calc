@@ -1739,11 +1739,17 @@ function TagShapeField(props) {
   var err_state = React.useState(""), err = err_state[0], setErr = err_state[1];
   var inputRef = React.useRef(null);
 
-  function trace(img, src, name, sensitivity) {
-    var t = traceArtwork(img, sensitivity);
+  function trace(img, src, name, sensitivity, pick) {
+    var t = traceArtwork(img, sensitivity, pick);
     if (t.error) { setErr(t.error); props.onChange(null); return; }
     setErr("");
     props.onChange(Object.assign(t, { src: src, name: name, img: img, sensitivity: sensitivity }));
+  }
+  // Tap on the picture: trace the tag under the finger.
+  function onPick(e) {
+    var box = e.currentTarget.getBoundingClientRect();
+    var at = { x: (e.clientX - box.left) / box.width, y: (e.clientY - box.top) / box.height };
+    trace(shape.img, shape.src, shape.name, shape.sensitivity, at);
   }
   function onFile(e) {
     var f = e.target.files && e.target.files[0];
@@ -1771,21 +1777,24 @@ function TagShapeField(props) {
       {err && <span className="tc-field-hint tc-shape-err" role="alert">{err}</span>}
       {shape && (
         <div className="tc-shape">
-          <svg viewBox="0 0 100 100" preserveAspectRatio="none" className="tc-shape-pic" role="img" aria-label="Traced tag outline over the artwork"
+          <svg viewBox="0 0 100 100" preserveAspectRatio="none" className="tc-shape-pic" role="img" aria-label="Artwork with the traced tag outline. Tap a tag to cost that one." onClick={onPick}
             style={{ aspectRatio: (shape.img.naturalWidth || 1) + " / " + (shape.img.naturalHeight || 1) }}>
             <image href={shape.src} x="0" y="0" width="100" height="100" preserveAspectRatio="none" />
-            <path d={outline} fill="rgba(255,194,71,0.18)" stroke="#e53935" strokeWidth="0.8" vectorEffect="non-scaling-stroke" />
+            <path d={outline} fill="rgba(255,194,71,0.18)" stroke="#e53935" strokeWidth="2.5" vectorEffect="non-scaling-stroke" />
           </svg>
           <div className="tc-shape-side">
+            {shape.tagCount > 1 && !shape.pick && (
+              <span className="tc-field-hint tc-shape-err" role="status">{shape.tagCount} tags found in this picture. Tap the one to cost.</span>
+            )}
             <span className="tc-field-hint">
               {shape.isRect
-                ? "This outline is a rectangle, so it is costed as one."
-                : "Red line: the die outline found in " + shape.name + ". It is stretched to the length × width above, so type them from the artwork."}
+                ? "Tap the tag to cost on the picture. The red one is a rectangle, so it is costed as one."
+                : "Tap the tag to cost on the picture. The red line is its die outline, stretched to the length × width above, so type them from the artwork."}
             </span>
             <label className="tc-shape-sens">
               <span>Sensitivity</span>
               <input type="range" min="1" max="99" value={shape.sensitivity}
-                onChange={function(e) { trace(shape.img, shape.src, shape.name, Number(e.target.value)); }} />
+                onChange={function(e) { trace(shape.img, shape.src, shape.name, Number(e.target.value), shape.pick); }} />
             </label>
             <span className="tc-field-hint">Move it if the red line misses the tag's edge.</span>
           </div>

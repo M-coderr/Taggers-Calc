@@ -67,9 +67,10 @@ function maskFillHoles(src, w, h) {
   return out;
 }
 
-// Keep only the biggest 4-connected blob.
-function maskLargestBlob(src, w, h) {
-  var label = new Int32Array(w * h), best = 0, bestSize = 0, next = 0, stack = [];
+// Keep one 4-connected blob: the one under pick ({x, y} in pixels, or the nearest one
+// to it), else the biggest.
+function maskLargestBlob(src, w, h, pick) {
+  var label = new Int32Array(w * h), best = 0, bestSize = 0, next = 0, stack = [], sizes = [];
   for (var s = 0; s < w * h; s++) {
     if (!src[s] || label[s]) continue;
     next++; var size = 0; label[s] = next; stack.push(s);
@@ -81,11 +82,27 @@ function maskLargestBlob(src, w, h) {
       if (y > 0 && src[k - w] && !label[k - w]) { label[k - w] = next; stack.push(k - w); }
       if (y < h - 1 && src[k + w] && !label[k + w]) { label[k + w] = next; stack.push(k + w); }
     }
+    sizes.push(size);
     if (size > bestSize) { bestSize = size; best = next; }
+  }
+  // Blobs at least a third the size of the biggest: likely separate tags on an artwork sheet.
+  var biggest = bestSize, tagLike = sizes.filter(function(z) { return z >= biggest / 3; }).length;
+  if (pick) {
+    var px = Math.max(0, Math.min(w - 1, Math.round(pick.x))), py = Math.max(0, Math.min(h - 1, Math.round(pick.y)));
+    var near = 0, nearD = Infinity;
+    for (var q = 0; q < w * h; q++) {
+      if (!label[q]) continue;
+      var qx = q % w, qy = (q - qx) / w, dd = (qx - px) * (qx - px) + (qy - py) * (qy - py);
+      if (dd < nearD) { nearD = dd; near = label[q]; if (dd === 0) break; }
+    }
+    if (near) {
+      best = near; bestSize = 0;
+      for (var z = 0; z < w * h; z++) if (label[z] === best) bestSize++;
+    }
   }
   var out = new Uint8Array(w * h);
   for (var i = 0; i < w * h; i++) out[i] = label[i] === best && best > 0 ? 1 : 0;
-  return { mask: out, size: bestSize };
+  return { mask: out, size: bestSize, tagLike: tagLike };
 }
 
 // Outer outline of a filled blob (Moore neighbour tracing), as pixel-corner points.
@@ -134,10 +151,11 @@ function simplifyOutline(pts, eps) {
 
 // Trace the tag outline from a loaded <img>. Returns a shape or { error }.
 //   sensitivity 1..100: how different from the background a pixel must be to count as tag.
-function traceArtwork(img, sensitivity) {
+//   pick: optional {x, y} (0..1 of the picture): trace the tag under that point.
+function traceArtwork(img, sensitivity, pick) {
   var iw = img.naturalWidth || img.width, ih = img.naturalHeight || img.height;
   if (!(iw > 0 && ih > 0)) return { error: "The picture could not be read." };
-  var scale = Math.min(1, 360 / Math.max(iw, ih));
+  var scale = Math.min(1, 1600 / Math.max(iw, ih)); // thin die lines vanish when shrunk more
   var w = Math.max(8, Math.round(iw * scale)), h = Math.max(8, Math.round(ih * scale));
   var pad = 4, W = w + 2 * pad, H = h + 2 * pad;
   var cv = document.createElement("canvas");
@@ -168,15 +186,16 @@ function traceArtwork(img, sensitivity) {
   // Close small breaks in the die line, fill the inside, then drop thin lines
   // (dimension arrows, leader lines) and keep the biggest blob: the tag.
   var side = Math.max(w, h);
-  var closeR = Math.max(1, Math.round(side * 0.006));
-  var openR = Math.max(1, Math.round(side * 0.012));
+  // Kept small so a caption printed near a tag does not join onto it.
+  var closeR = Math.max(1, Math.round(side * 0.0015));
+  var openR = Math.max(1, Math.round(side * 0.008));
   var m = maskMorph(fg, W, H, closeR, true);
   m = maskMorph(m, W, H, closeR, false);
   m = maskFillHoles(m, W, H);
   m = maskMorph(m, W, H, openR, false);
   m = maskMorph(m, W, H, openR, true);
-  var blob = maskLargestBlob(m, W, H);
-  if (blob.size < W * H * 0.02) return { error: "No tag outline found. Try a cleaner picture, or change the sensitivity." };
+  var blob = maskLargestBlob(m, W, H, pick ? { x: pad + pick.x * w, y: pad + pick.y * h } : null);
+  if (blob.size < W * H * 0.004) return { error: "No tag outline found there. Tap inside a tag, or change the sensitivity." };
   m = maskFillHoles(blob.mask, W, H);
 
   // Crop to the tag.
@@ -195,7 +214,11 @@ function traceArtwork(img, sensitivity) {
   return {
     mask: mask, mw: mw, mh: mh, pts: pts,
     fill: fill,
+    // Rounded corners and a string hole still count as a rectangle.
     isRect: fill > 0.965,
+    pick: pick || null,
+    // How many tag-sized shapes the picture holds (front, back, mock-up...).
+    tagCount: blob.tagLike,
     // Where the tag sits in the uploaded picture (0..1), to draw the outline over it.
     inImage: { x: (x0 - pad) / w, y: (y0 - pad) / h, w: mw / w, h: mh / h },
   };

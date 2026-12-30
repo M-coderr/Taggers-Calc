@@ -2521,10 +2521,9 @@ html, body {
 
 /* Tag shape from artwork */
 .tc-choice-off { opacity: 0.45; cursor: not-allowed; }
-.tc-shape { display: flex; gap: 12px; align-items: flex-start; margin-top: 10px; }
-.tc-shape-pic { width: 120px; max-height: 160px; flex: none; background: #fff; border: 1px solid #4a6ea3; }
+.tc-shape { display: flex; flex-direction: column; gap: 10px; margin-top: 10px; }
+.tc-shape-pic { width: 100%; height: auto; max-height: 320px; cursor: crosshair; flex: none; background: #fff; border: 1px solid #4a6ea3; }
 .tc-shape-side { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
 .tc-shape-sens { display: flex; align-items: center; gap: 8px; font-size: 13px; color: #cfdcf0; }
 .tc-shape-sens input { flex: 1; accent-color: #ffc247; }
 .tc-shape-err { color: #ff8a80; }
-@media (max-width: 600px) { .tc-shape { flex-direction: column; } .tc-shape-pic { width: 100%; max-height: 220px; } }
