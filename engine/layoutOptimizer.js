@@ -38,7 +38,19 @@ function smartTagOffset(i, tag, overlap, count, removed) {
   }
   return i * tag + gaps * 2 * (overlap > 0 ? overlap : 0);
 }
+// The normal grid count along one axis: every pair of tags keeps its 2 x overlap gap.
+function plainCutAxis(usable, tag, overlap) {
+  if (!(usable > 0) || !(tag > 0)) return { count: 0, base: 0, removed: 0 };
+  var o = overlap > 0 ? overlap : 0;
+  var n = Math.floor((usable + 2 * o) / (tag + 2 * o) + 1e-9);
+  return { count: n, base: n, removed: 0 };
+}
+
 function generateAllLayouts(sheetL, sheetW, tagL, tagW, overlapIn, marginIn, orderQty, feedOffset, feedHand) {
+  // A shaped tag never shares a cut line with its neighbour: smart common cut only
+  // works for straight rectangle edges.
+  var shapedTag = !!(arguments[9] && arguments[9].tagShape && !arguments[9].flashCut);
+  var cutAxis = shapedTag ? plainCutAxis : smartCutAxis;
   if (!sheetL || !sheetW || !tagL || !tagW || sheetL <= 0 || sheetW <= 0 || tagL <= 0 || tagW <= 0) {
     return [];
   }
@@ -106,8 +118,8 @@ function generateAllLayouts(sheetL, sheetW, tagL, tagW, overlapIn, marginIn, ord
     var usableL = uDims.usableL;
     var usableW = uDims.usableW;
     // Smart common cut: remove a few gaps between tags when that fits another row/column.
-    var smL = smartCutAxis(usableL, cutL - 2 * overlapIn, overlapIn);
-    var smW = smartCutAxis(usableW, cutW - 2 * overlapIn, overlapIn);
+    var smL = cutAxis(usableL, cutL - 2 * overlapIn, overlapIn);
+    var smW = cutAxis(usableW, cutW - 2 * overlapIn, overlapIn);
     var rows = cutL > 0 ? smL.count : 0;
     var cols = cutW > 0 ? smW.count : 0;
     var gapsRemovedL = smL.removed, gapsRemovedW = smW.removed;
@@ -796,8 +808,8 @@ function generateAllLayouts(sheetL, sheetW, tagL, tagW, overlapIn, marginIn, ord
         if (!fitsFeed(pL, pW) || !meetsMinSize(pL, pW)) continue;
         var u = getUsablePiece(pL, pW);
         var gridBest = Math.max(
-          smartCutAxis(u.usableL, tagL, overlapIn).count * smartCutAxis(u.usableW, tagW, overlapIn).count,
-          smartCutAxis(u.usableL, tagW, overlapIn).count * smartCutAxis(u.usableW, tagL, overlapIn).count
+          plainCutAxis(u.usableL, tagL, overlapIn).count * plainCutAxis(u.usableW, tagW, overlapIn).count,
+          plainCutAxis(u.usableL, tagW, overlapIn).count * plainCutAxis(u.usableW, tagL, overlapIn).count
         );
         var nest = nestBestInPiece(plan, u.usableL, u.usableW);
         if (!nest || nest.count <= gridBest) continue;
