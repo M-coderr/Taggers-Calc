@@ -9,7 +9,7 @@
 <link rel="manifest" href="lib/app/manifest.json" />
 <link rel="icon" href="lib/app/icon-192.png" />
 <link rel="apple-touch-icon" href="lib/app/icon-180.png" />
-<link rel="stylesheet" href="styles.css?v=2.5.3" />
+<link rel="stylesheet" href="styles.css?v=2.5.4" />
 <script>
 // Chrome offers installing before the app has loaded, so keep the offer for the Install button.
 window.addEventListener("beforeinstallprompt", function(e) {
@@ -22,7 +22,7 @@ window.addEventListener("beforeinstallprompt", function(e) {
 </head>
 <body>
 <div id="root"></div>
-<div id="version-badge" style="position:fixed;bottom:4px;left:4px;background:#1b427a;color:#fff;font:10px monospace;padding:2px 6px;border-radius:3px;z-index:9999;opacity:0.8">v2.5.1</div>
+<div id="version-badge" style="position:fixed;bottom:4px;left:4px;background:#1b427a;color:#fff;font:10px monospace;padding:2px 6px;border-radius:3px;z-index:9999;opacity:0.8">v2.5.2</div>
 
 <script src="lib/react.min.js?v=2.4.0"></script>
 <script src="lib/react-dom.min.js?v=2.4.0"></script>
@@ -1710,7 +1710,7 @@ function CostTable(props) {
   function row(label, how, get, opts) {
     var off = opts && opts.off;
     return (
-      <tr key={label} className={(opts && opts.cls) || undefined}>
+      <tr key={label} className={(opts && opts.cls) || (get.key && !Number(c[get.key]) ? "db-zero" : undefined)}>
         <th scope="row" className={off ? "db-off" : undefined}>{label}</th>
         <td className="db-how">{off ? none : how}</td>
         {costs.map(function(k, i) { return <td key={i} className={cell(i)}>{k ? get(k, props.candidates[i]) : "\u2014"}</td>; })}
@@ -1718,7 +1718,7 @@ function CostTable(props) {
     );
   }
   function whole(k, l) { return !l.isMixed && isWholeSheet(l.totalPieces, k.pieceL, k.pieceW, props.sheetL, props.sheetW); }
-  function money(key) { return function(k) { return inr(k[key] || 0); }; }
+  function money(key) { var get = function(k) { return inr(k[key] || 0); }; get.key = key !== "profitAmount" && key; return get; }
   function withTag(total, perTag) { return function(k) { return <React.Fragment>{inr(k[total])}<small>{inr(k[perTag])} per tag</small></React.Fragment>; }; }
   return (
     <div className="db-scroll">
@@ -2912,14 +2912,14 @@ function TagCostingCalculator() {
               <div className="tc-section-title"><Calculator /> Die, printing, punching and transport rates</div>
               <div className="tc-field-hint" style={{ marginBottom: 10 }}>Used for every new quote, yours and your agents'. Quotes already in the history keep their price.</div>
               <div className="db-rates">
-                <table>
+                <table className="db-die-rates">
                   <thead><tr><th scope="col">Die size</th><th scope="col">New die</th><th scope="col">Punching, per 1,000 pieces</th></tr></thead>
                   <tbody>
                     {[["Small", 0], ["Medium", 1], ["Large", 2]].map(function(t) {
                       var size = PROCESS_RATES.die.tiers[t[1]].label.replace(" x ", " \u00D7 ");
-                      return <tr key={t[0]}><th scope="row">{size}</th><td>{rateInput("die" + t[0], "New die, " + size)}</td><td>{rateInput("punch" + t[0], "Punching, " + size)}</td></tr>;
+                      return <tr key={t[0]}><th scope="row">{size}</th><td><span className="db-cell-label">New die</span>{rateInput("die" + t[0], "New die, " + size)}</td><td><span className="db-cell-label">Punching, per 1,000</span>{rateInput("punch" + t[0], "Punching, " + size)}</td></tr>;
                     })}
-                    <tr><th scope="row">Flash cut</th><td>No die</td><td>{rateInput("flashCut", "Flash cut, per 1,000 sheets")} <small>per 1,000 sheets</small></td></tr>
+                    <tr><th scope="row">Flash cut</th><td>No die</td><td><span className="db-cell-label">Cutting</span>{rateInput("flashCut", "Flash cut, per 1,000 sheets")} <small>per 1,000 sheets</small></td></tr>
                   </tbody>
                 </table>
                 <table>
@@ -2948,7 +2948,7 @@ function TagCostingCalculator() {
             </>)}
             {isOwner && ownerView === "agents" && (<>
               <div className="tc-section-title"><Users /> Agents & their margins</div>
-              <div className="tc-field-hint" style={{ marginBottom: 10 }}>Each agent logs in with their username and gets their own margin. They never see the % or the cost breakdown. Passwords cannot be viewed: if an agent forgets theirs, give them a new one.</div>
+              <div className="tc-field-hint" style={{ marginBottom: 10 }}>{phone ? "Agents never see your margin or costs." : "Each agent logs in with their username and gets their own margin. They never see the % or the cost breakdown. Passwords cannot be viewed: if an agent forgets theirs, give them a new one."}</div>
               {users.filter(function(u) { return u.role === "AGENT"; }).length === 0 && <div className="tc-agent-empty">No agents yet - add one below.</div>}
               {users.filter(function(u) { return u.role === "AGENT"; }).map(function(u) { return (
                 <div className="tc-agent-row" key={u.username}>
@@ -3175,7 +3175,7 @@ function TagCostingCalculator() {
                 {sheetsLoading ? (
                   <div className="tc-field-hint" style={{ marginTop: 10, fontStyle: "italic" }}>Loading catalogue...</div>
                 ) : sheetCatalogue.length > 0 ? (
-                  <Field label="Load from catalogue (optional)" hint="Fills the fields below - still editable after">
+                  <Field label="Load from catalogue (optional)" hint={phone ? undefined : "Fills the fields below - still editable after"}>
                     <select className="tc-agent-select" defaultValue="" onChange={function(e) { var val = e.target.value; if (!val) return; var s = sheetCatalogue.find(function(x) { return String(x.id) === String(val); }); if (s) { setSheetL(Number(s.l)); setSheetW(Number(s.w)); setSheetRate(Number(s.rate)); } }}>
                       <option value="">Select a catalogue sheet...</option>
                       {sheetCatalogue.map(function(s) { return <option key={s.id} value={s.id}>{s.number}</option>; })}
@@ -3205,7 +3205,7 @@ function TagCostingCalculator() {
                 )}
               </>)}
               </div>
-              <div className={"tc-input-card" + (jobMode === "multi" ? " tc-input-card-wide" : "")}>
+              <div className={"tc-input-card db-cut-card" + (jobMode === "multi" ? " tc-input-card-wide" : "") + (showAdvancedLayout ? " db-adv-open" : "")}>
               <div className="tc-section-title"><Scissors /> Tag size & cutting</div>
               <div className="tc-mode-tabs">
                 <button
@@ -3234,11 +3234,11 @@ function TagCostingCalculator() {
                     <div className={"tc-choice" + (cutMethod === "die" ? " tc-choice-active" : "")} onClick={function() { setCutMethod("die"); }}>Die punch</div>
                     <div className={"tc-choice" + (cutMethod === "flash" ? " tc-choice-active" : "")} onClick={function() { setCutMethod("flash"); }}>Flash cut</div>
                   </div>
-                  <span className="tc-field-hint">
+                  {(isFlash || !phone) && <span className="tc-field-hint">
                     {isFlash
                       ? "Square corners, no gap between tags, no die." + (isOwner ? " " + inr(rates.flashCut) + " per started 1,000 sheets instead of die charges." : "")
                       : "Normal die. If a few gaps between tags are removed to fit an extra row/column, the layout shows it."}
-                  </span>
+                  </span>}
                 </Field>
                 </>
               ) : (
@@ -3258,14 +3258,14 @@ function TagCostingCalculator() {
                               })}
                             </div>
                           </div>
-                          <div style={{ padding: "6px 12px", border: "1px solid #4a6ea3", textAlign: "right" }}>
+                          <div className="db-long" style={{ padding: "6px 12px", border: "1px solid #4a6ea3", textAlign: "right" }}>
                             <div style={{ fontSize: 14, color: "var(--ink-soft)", fontWeight: 700 }}>Base Ratio</div>
                             <div style={{ fontSize: 15, fontWeight: 700, color: "var(--stamp)" }}>
                               {totalBase} Cavities Base
                             </div>
                           </div>
                         </div>
-                        <div style={{ fontSize: 14, color: "#b9cdea", marginTop: 6 }}>
+                        <div className="db-long" style={{ fontSize: 14, color: "#b9cdea", marginTop: 6 }}>
                           Cavity ratio is automatically balanced from tag quantities so all tags complete together without waste.
                         </div>
                       </div>
@@ -3322,7 +3322,7 @@ function TagCostingCalculator() {
                               suffix="in"
                             />
                           </Field>
-                          <Field label="Required Qty" hint="Tags needed">
+                          <Field label="Required Qty" hint={phone ? undefined : "Tags needed"}>
                             <NumberInput
                               value={t.qty != null ? t.qty : 5000}
                               onChange={function(val) { updateMultiTagField(tIdx, "qty", Math.max(1, Math.round(Number(val) || 1))); }}
@@ -3345,7 +3345,8 @@ function TagCostingCalculator() {
                             </span>
                           </label>
                         </div>
-                        <div className="tc-multi-tag-meta">
+                        {phone && itemCalc && <div className="tc-multi-tag-meta"><span>Produces <strong>{num(itemCalc.qtyProduced, 0)} tags</strong></span></div>}
+                        <div className="tc-multi-tag-meta db-long">
                           <span>Target: <strong>{num(t.qty || 5000, 0)} tags</strong> {itemCalc ? ("-> Produces " + num(itemCalc.qtyProduced, 0) + " tags (" + itemCalc.slots + " UP x " + num(calc.totalPieces, 0) + " pulls)") : ""}</span>
                           <span>Size: {t.l}" × {t.w}"</span>
                         </div>
@@ -3360,9 +3361,9 @@ function TagCostingCalculator() {
                 </div>
               )}
               {isOwner && (<>
-                {calc && !calc.isMultiTag && <div className="tc-auto-note"><Info /> Orientation auto-selected: <strong>{calc.isRotated ? "tag rotated 90deg" : "tag as entered"}</strong> - whichever uses fewer sheets for this job.</div>}
-                {calc && calc.isMultiTag && <div className="tc-auto-note"><Info /> Combo Die formation auto-optimized: <strong>{calc.formationLabel || "Optimal Block Packing"}</strong> ({calc.totalSlots} cavities across {calc.itemizedTags ? calc.itemizedTags.length : 0} tags).</div>}
-                <div className="tc-row">
+                {calc && !calc.isMultiTag && <div className="tc-auto-note db-fine"><Info /> Orientation auto-selected: <strong>{calc.isRotated ? "tag rotated 90deg" : "tag as entered"}</strong> - whichever uses fewer sheets for this job.</div>}
+                {calc && calc.isMultiTag && <div className="tc-auto-note db-fine"><Info /> Combo Die formation auto-optimized: <strong>{calc.formationLabel || "Optimal Block Packing"}</strong> ({calc.totalSlots} cavities across {calc.itemizedTags ? calc.itemizedTags.length : 0} tags).</div>}
+                <div className="tc-row db-fine">
                   <Field label="Cutting overlap" hint="Added to each side before punching"><NumberInput value={cuttingOverlapMM} onChange={setCuttingOverlapMM} min={0} suffix="mm/side" /></Field>
                   <Field label="Inside margin" hint="Minimum spacing kept around tags"><NumberInput value={insideMarginMM} onChange={setInsideMarginMM} min={0} suffix="mm/side" /></Field>
                 </div>
@@ -3372,12 +3373,12 @@ function TagCostingCalculator() {
                   return <div className="tc-auto-note" style={{ color: "#ffc247" }}><Scissors /> Smart common cut: removed <strong>{gaps} gap{gaps === 1 ? "" : "s"}</strong> between same tags per piece to fit <strong>+{sm.extraTags} tags/piece</strong> ({sm.baseRows} × {sm.baseCols} → {displayCandidate.tagsRows} × {displayCandidate.tagsCols}).</div>;
                 })()}
                 {calc && !calc.isMultiTag && (<>
-                  <div className="tc-auto-note"><Info /> {sheetIsWhole ? <>Sheet is printed whole, not cut. It holds </> : <>Sheet cut into <strong>{num(calc.n,0)} x {num(calc.m,0)} = {num(calc.autoPiecesPerSheet, 0)} pieces</strong> ({num(calc.pieceL)}" x {num(calc.pieceW)}" each, to fit the {printMethod} machine). Each piece holds{" "}</>}<strong>{num(calc.tagsRows,0)} x {num(calc.tagsCols,0)} = {num(calc.tagsPerPieceNominal,0)} tags</strong>{calc.reclaimedTagsPerPiece > 0 ? <span> + <strong style={{color:"#ffc247"}}>{calc.reclaimedTagsPerPiece} reclaimed</strong> = <strong>{calc.tagsPerPieceNominal + calc.reclaimedTagsPerPiece}</strong> tags/piece</span> : ""}{sheetIsWhole ? "." : " - " + num(calc.totalTagsPerSheet,0) + " tags/sheet total."}</div>
-                  <div className="tc-field-hint" style={{ marginBottom: 10 }}>Inlap left over per piece: {num(calc.leftoverL)}" x {num(calc.leftoverW)}" (minimum required: {num(2*calc.marginIn)}" x {num(2*calc.marginIn)}"){printMethod === "offset" ? " - strip reclaiming available for screen print only" : ""}</div>
+                  <div className="tc-auto-note db-fine"><Info /> {sheetIsWhole ? <>Sheet is printed whole, not cut. It holds </> : <>Sheet cut into <strong>{num(calc.n,0)} x {num(calc.m,0)} = {num(calc.autoPiecesPerSheet, 0)} pieces</strong> ({num(calc.pieceL)}" x {num(calc.pieceW)}" each, to fit the {printMethod} machine). Each piece holds{" "}</>}<strong>{num(calc.tagsRows,0)} x {num(calc.tagsCols,0)} = {num(calc.tagsPerPieceNominal,0)} tags</strong>{calc.reclaimedTagsPerPiece > 0 ? <span> + <strong style={{color:"#ffc247"}}>{calc.reclaimedTagsPerPiece} reclaimed</strong> = <strong>{calc.tagsPerPieceNominal + calc.reclaimedTagsPerPiece}</strong> tags/piece</span> : ""}{sheetIsWhole ? "." : " - " + num(calc.totalTagsPerSheet,0) + " tags/sheet total."}</div>
+                  <div className="tc-field-hint db-fine" style={{ marginBottom: 10 }}>Inlap left over per piece: {num(calc.leftoverL)}" x {num(calc.leftoverW)}" (minimum required: {num(2*calc.marginIn)}" x {num(2*calc.marginIn)}"){printMethod === "offset" ? " - strip reclaiming available for screen print only" : ""}</div>
                 </>)}
                 {calc && calc.isMultiTag && (<>
-                  <div className="tc-auto-note"><Info /> {sheetIsWhole ? <>Sheet is printed whole, not cut. It holds </> : <>Sheet cut into <strong>{num(calc.n,0)} x {num(calc.m,0)} = {num(calc.autoPiecesPerSheet, 0)} pieces</strong> ({num(calc.pieceL)}" x {num(calc.pieceW)}" each, to fit the {printMethod} machine). Each piece holds{" "}</>}<strong>{calc.totalSlots} cavities ({calc.itemizedTags ? calc.itemizedTags.length : 0} tags)</strong>{sheetIsWhole ? "." : " - " + num(calc.totalTagsPerSheet,0) + " total tags/sheet."}</div>
-                  <div className="tc-field-hint" style={{ marginBottom: 10 }}>Inlap left over per piece: {num(calc.leftoverL)}" x {num(calc.leftoverW)}"</div>
+                  <div className="tc-auto-note db-fine"><Info /> {sheetIsWhole ? <>Sheet is printed whole, not cut. It holds </> : <>Sheet cut into <strong>{num(calc.n,0)} x {num(calc.m,0)} = {num(calc.autoPiecesPerSheet, 0)} pieces</strong> ({num(calc.pieceL)}" x {num(calc.pieceW)}" each, to fit the {printMethod} machine). Each piece holds{" "}</>}<strong>{calc.totalSlots} cavities ({calc.itemizedTags ? calc.itemizedTags.length : 0} tags)</strong>{sheetIsWhole ? "." : " - " + num(calc.totalTagsPerSheet,0) + " total tags/sheet."}</div>
+                  <div className="tc-field-hint db-fine" style={{ marginBottom: 10 }}>Inlap left over per piece: {num(calc.leftoverL)}" x {num(calc.leftoverW)}"</div>
                 </>)}
                 <button type="button" className={"tc-assump-toggle" + (showAdvancedLayout ? " open" : "")} style={{ marginTop: 0, marginBottom: 10 }} onClick={function() { setShowAdvancedLayout(function(s) { return !s; }); }}><ChevronDown /> {showAdvancedLayout ? "Hide" : "Show"} advanced layout options</button>
                 {showAdvancedLayout && (<div className="tc-override-box">
@@ -3396,7 +3397,7 @@ function TagCostingCalculator() {
                 <div className={"tc-choice" + (printMethod === "hand" ? " tc-choice-active" : "")} onClick={function() { setPrintMethod("hand"); }}>Screen print</div>
                 <div className={"tc-choice" + (printMethod === "offset" ? " tc-choice-active" : "")} onClick={function() { setPrintMethod("offset"); }}>Offset</div>
               </div>
-              {printMethod === "hand" && <Field label="Number of colors" hint={isOwner ? inr(rates.screenSmall) + " per colour per 1,000 pieces up to 12 \u00D7 18\", " + inr(rates.screenLarge) + " if bigger" : undefined}><NumberInput value={colors} onChange={setColors} min={1} step={1} /></Field>}
+              {printMethod === "hand" && <Field label="Number of colors" hint={isOwner && !phone ? inr(rates.screenSmall) + " per colour per 1,000 pieces up to 12 \u00D7 18\", " + inr(rates.screenLarge) + " if bigger" : undefined}><NumberInput value={colors} onChange={setColors} min={1} step={1} /></Field>}
               {/* Lamination & Finishing (Collapsible) */}
               <div
                 className="tc-section-title tc-collapsible-title"
@@ -3443,7 +3444,7 @@ function TagCostingCalculator() {
                       {isOwner && <div className="tc-field-hint">Emboss: Rs0.25/tag (≤2x3", Rs500 block), Rs0.30/tag (>2x3", Rs1,000 block)</div>}
                     </div>
                   )}
-                  <div className="tc-field-hint" style={{ marginBottom: 4, marginTop: 6 }}>Die punching is applied to every job automatically unless Repeat Die is checked.</div>
+                  <div className="tc-field-hint db-long" style={{ marginBottom: 4, marginTop: 6 }}>Die punching is applied to every job automatically unless Repeat Die is checked.</div>
                 </div>
               )}
               </div>
@@ -3466,7 +3467,7 @@ function TagCostingCalculator() {
               {isOwner && (<>
                 <div className="tc-section-title"><Percent /> Your reference margin</div>
                 <div className="tc-margin-row" style={{ marginTop: 0 }}>
-                  <div style={{ width: 110 }}><NumberInput value={marginPct} onChange={setMarginPct} min={0} suffix="%" /></div>
+                  <div className="db-margin-box" style={{ width: 110 }}><NumberInput value={marginPct} onChange={setMarginPct} min={0} suffix="%" /></div>
                   <div className="tc-choice-row" style={{ marginBottom: 0, flex: 1 }}>
                     <div className={"tc-choice" + (marginMode === "markup" ? " tc-choice-active" : "")} onClick={function() { setMarginMode("markup"); }}>On cost (markup)</div>
                     <div className={"tc-choice" + (marginMode === "margin" ? " tc-choice-active" : "")} onClick={function() { setMarginMode("margin"); }}>On price (margin)</div>

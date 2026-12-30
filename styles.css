@@ -1888,6 +1888,7 @@ html, body {
 .db-rate-box input { width: 96px; margin-left: 6px; padding: 8px; border: 1px solid #4a6ea3; background: #0a2244; color: #fff; font: inherit; }
 .db-rate-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-top: 18px; font-size: 14px; color: #fff; }
 .db-rate-actions .tc-add-btn:disabled { opacity: 0.5; cursor: default; }
+.db-cell-label { display: none; }
 .db-plain-btn { background: none; border: 1px solid var(--db-rule); color: #fff; font: inherit; font-size: 14px; padding: 6px 12px; min-height: 36px; cursor: pointer; }
 .db-sync-error { display: flex; align-items: center; justify-content: space-between; gap: 16px; background: #ffc247; color: #12305c; font-size: 14px; font-weight: 600; padding: 8px 20px; }
 .db-sync-error button { background: none; border: 1px solid #12305c; color: #12305c; font: inherit; padding: 4px 12px; cursor: pointer; }
@@ -2024,6 +2025,85 @@ html, body {
   .db-rates th, .db-rates td { padding-right: 8px; }
   .db-rate-box input { width: 88px; }
   .db-sync-error button { min-height: 44px; }
+
+  /* Room to breathe: wider margins, clear gaps, one thing per line */
+  .db-bar { padding: 8px 6px 0; }
+  .db-bar .tc-title { padding-left: 12px; font-size: 20px; }
+  .db-nav .tc-dash-btn:not(.db-logout) { min-height: 60px; gap: 5px; font-size: 13px; font-weight: 400; border: 0; border-bottom: 3px solid transparent; color: #dce8f8; }
+  .db-nav .tc-dash-btn:not(.db-logout) svg { width: 20px; height: 20px; }
+  .db-nav .tc-dash-btn-active:not(.db-logout), .db-nav .tc-dash-btn-active:not(.db-logout):hover { background: none; color: #fff; font-weight: 600; border-bottom-color: var(--db-amber); }
+  .db-nav .tc-dash-btn-active:not(.db-logout) svg { color: var(--db-amber); }
+  .db-install { padding: 10px 18px; }
+
+  .db-rail .tc-input-card { padding: 26px 18px 14px; }
+  .db-rail .tc-section-title { font-size: 17px; margin: 22px 0 18px; }
+  .db-rail .tc-section-title svg { width: 17px; height: 17px; }
+  .db-rail .tc-field { gap: 8px; margin-bottom: 20px; }
+  .db-rail .tc-row, .db-rail .tc-row3 { gap: 0 14px; }
+  .db-rail .tc-row3 { grid-template-columns: 1fr 1fr; }
+  .db-rail .tc-row3 > :last-child { grid-column: 1 / -1; }
+  .db-rail .tc-input, .db-rail .tc-agent-select { min-height: 48px; padding-left: 14px; padding-right: 14px; }
+  .db-rail .tc-suffix { right: 14px; }
+  .db-rail .tc-choice, .db-rail .tc-mode-tab, .db-rail .tc-toggle { min-height: 48px; font-size: 15px; }
+  .db-rail .tc-mode-tab { font-size: 14px; padding-left: 4px; padding-right: 4px; }
+  .db-rail .tc-mode-tabs, .db-rail .tc-choice-row { gap: 10px; margin-bottom: 20px; }
+  .db-rail .tc-field-hint, .db-rail .tc-auto-note { line-height: 1.55; }
+  .db-rail .tc-auto-note { margin-bottom: 14px; }
+
+  .db-cut-card { display: flex; flex-direction: column; }
+  .db-cut-card > .tc-assump-toggle { order: 1; }
+  .db-cut-card > .db-fine { order: 2; }
+  .db-cut-card > .tc-override-box { order: 3; }
+  .db-cut-card:not(.db-adv-open) > .db-fine { display: none; }
+
+  .db-rail .tc-override-box, .db-rail .tc-collapsible-content { border: 0; background: none; padding: 0; margin: 6px 0 10px; }
+  .db-rail .tc-collapsible-title { padding: 12px 14px; margin: 8px 0 14px !important; background: none; font-size: 15px; }
+  .db-rail .tc-collapsible-content > .tc-row { grid-template-columns: 1fr; gap: 10px; margin-top: 0 !important; margin-bottom: 10px; }
+  .db-rail .db-sub { padding: 16px 14px 4px; margin: 16px 0; }
+  .db-rail .db-sub-title { font-size: 15px; margin-bottom: 12px; }
+  .db-rail .tc-multi-tag-item { padding: 16px 14px; margin-bottom: 16px; }
+  .db-rail .tc-multi-tag-inputs { gap: 0 14px; margin-top: 12px; }
+  .db-rail .tc-margin-row { flex-wrap: wrap; gap: 10px; }
+  .db-rail .tc-margin-row > * { flex: 1 1 100% !important; width: 100% !important; }
+
+  .db-price { padding: 14px 18px 16px; gap: 10px; }
+  .db-price button { font-size: 15px; }
+  .db-board .cad-canvas-center { padding: 24px 0; gap: 22px; }
+  .db-choices { gap: 12px; padding: 0 18px; scroll-padding: 0 18px; scrollbar-width: none; }
+  .db-choices::-webkit-scrollbar { display: none; }
+  .db-choice { flex-basis: 82%; padding: 16px; gap: 5px; line-height: 1.4; }
+  .db-choice-top { font-size: 16px; margin-bottom: 3px; }
+  .db-tools { padding: 0 18px; gap: 10px; }
+  .db-tip, .db-prod, .db-details-btn { margin-left: 18px; margin-right: 18px; }
+  .lp-title-bar { padding: 6px 10px 6px 18px; }
+  .lp-piece-spec-bar { padding: 12px 18px !important; }
+  .db-cost { padding: 28px 18px 32px; gap: 20px; }
+  .db-table th, .db-table td { padding: 12px 14px; }
+
+  .db-frame .cad-full-view-palette { padding: 26px 18px 32px; }
+  .cad-full-view-palette .tc-section-title { align-items: flex-start; line-height: 1.35; margin-bottom: 12px; }
+  .cad-full-view-palette .tc-section-title svg { flex: none; width: 18px; height: 18px; margin-top: 3px; }
+  .cad-full-view-palette .tc-field-hint { font-size: 14px; line-height: 1.55; }
+  .cad-full-view-palette .tc-agent-row { gap: 12px 10px; padding: 18px 0; }
+  .cad-full-view-palette .tc-agent-add-row { gap: 14px 12px; padding-top: 22px; }
+  .cad-full-view-palette input, .cad-full-view-palette .tc-add-btn { min-height: 48px; }
+  .tc-history-table tr { padding: 20px 0; gap: 4px 14px; }
+  .tc-history-table td:nth-child(5), .tc-history-table td:nth-child(1) { margin-top: 10px; }
+
+  /* Rates: the die size on its own line, its two boxes below with their names */
+  .db-rates { gap: 32px; }
+  .db-rates th, .db-rates td { padding-top: 12px; padding-bottom: 12px; }
+  .db-rates th { line-height: 1.5; }
+  .db-rates table:not(.db-die-rates) td, .db-rates table:not(.db-die-rates) thead th:last-child { text-align: right; padding-right: 0; }
+  .db-rates table:not(.db-die-rates) thead th:last-child { padding-right: 60px; }
+  .db-die-rates, .db-die-rates tbody { display: block; }
+  .db-die-rates thead { display: none; }
+  .db-die-rates tr { display: grid; grid-template-columns: 1fr 1fr; gap: 0 14px; padding: 16px 0; border-bottom: 1px dotted #4a6ea3; }
+  .db-die-rates th, .db-die-rates td { border: 0; padding: 0; }
+  .db-die-rates tbody th { grid-column: 1 / -1; font-size: 16px; font-weight: 600; margin-bottom: 10px; }
+  .db-die-rates td small { display: block; margin-top: 6px; }
+  .db-table tr.db-zero { display: none; }
+  .db-cell-label { display: block; margin-bottom: 6px; color: #cfdcf0; }
 }
 @media screen and (max-width: 374px) {
   .db-nav .tc-dash-btn:not(.db-logout) { font-size: 12.5px; }
