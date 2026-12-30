@@ -1881,7 +1881,14 @@ function OrderSetField(props) {
           var groups = findOrderPieces(tags, labels || [], img.naturalWidth, img.naturalHeight);
           setArt(function(cur) { return cur && cur.src === src ? Object.assign({}, cur, { status: labels ? "done" : "failed", groups: groups }) : cur; });
           var list = [];
-          groups.forEach(function(g, gi) { if (g.selected && list.length < 3) list.push(Object.assign(pieceFromGroup(g, gi, list.length), { shape: Object.assign({}, g.shape, { src: src, img: img, name: f.name }) })); });
+          // Pieces in reading order (top row first, left to right), as designers number them.
+          var order = groups.map(function(g, gi) { return gi; }).sort(function(i, k) {
+            var a = groups[i].shape.inImage, b = groups[k].shape.inImage;
+            var rowA = a.y + a.h / 2, rowB = b.y + b.h / 2;
+            if (Math.abs(rowA - rowB) > Math.max(a.h, b.h) * 0.5) return rowA - rowB;
+            return a.x - b.x;
+          });
+          order.map(function(gi) { return [groups[gi], gi]; }).forEach(function(pair) { var g = pair[0], gi = pair[1]; if (g.selected && list.length < 3) list.push(Object.assign(pieceFromGroup(g, gi, list.length), { shape: Object.assign({}, g.shape, { src: src, img: img, name: f.name }) })); });
           setArt(function(cur) { return cur && cur.src === src ? Object.assign({}, cur, { foundCount: groups.filter(function(g) { return g.selected; }).length }) : cur; });
           setPieces(list.length ? list : [newPiece(0)]);
         };
@@ -3249,8 +3256,9 @@ function TagCostingCalculator() {
     });
   }, [isOwner, hasCalculated, layoutCandidates]);
 
-  var missingInput = !storageReady ? "Loading your rates..." : !isOwner && !selectedSheet ? "Pick a sheet number to start."
-    : (Number(sheetL) <= 0 || Number(sheetW) <= 0) ? "Enter the sheet size to start."
+  // An order set takes its paper from each piece, so the sheet above is not needed.
+  var missingInput = !storageReady ? "Loading your rates..." : jobMode !== "set" && !isOwner && !selectedSheet ? "Pick a sheet number to start."
+    : jobMode !== "set" && (Number(sheetL) <= 0 || Number(sheetW) <= 0) ? "Enter the sheet size to start."
     : (jobMode === "single" && (Number(tagL) <= 0 || Number(tagW) <= 0)) ? "Enter the tag size to start."
     : (jobMode === "set" && orderPieces.length === 0) ? "Add the pieces of the order to start."
     : (jobMode === "set" && orderPieces.some(function(p) { return !(Number(p.l) > 0 && Number(p.w) > 0); })) ? "Enter the size of every piece to start."
@@ -3946,7 +3954,7 @@ function TagCostingCalculator() {
                       <span className="db-price-total">{inr(setResult.total)}</span>
                       <span className="db-price-per">{inr(setResult.perSet)} per set</span>
                     </div>
-                    <div>{num(setResult.qty, 0) + " sets of " + orderPieces.length + " pieces, " + setResult.jobs.length + " job" + (setResult.jobs.length === 1 ? "" : "s")}{isOwner ? ", " + num(setResult.jobs.reduce(function(a, j) { return a + (j.result.cost.sheetsNeeded || 0); }, 0), 0) + " sheets" : ""}</div>
+                    <div>{num(setResult.qty, 0) + " sets of " + orderPieces.length + (orderPieces.length === 1 ? " piece, " : " pieces, ") + setResult.jobs.length + " job" + (setResult.jobs.length === 1 ? "" : "s")}{isOwner ? ", " + num(setResult.jobs.reduce(function(a, j) { return a + (j.result.cost.sheetsNeeded || 0); }, 0), 0) + " sheets" : ""}</div>
                     <div className="db-price-btns">
                       <button type="button" className="db-solid" onClick={handleShareWhatsApp}><Share2 size={16} /> WhatsApp</button>
                       <button type="button" onClick={handleExportSetPdf}><Printer size={16} /> PDF</button>
