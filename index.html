@@ -51,6 +51,7 @@ window.addEventListener("beforeinstallprompt", function(e) {
 <script src="engine/costingEngine.js?v=2.5.0"></script>
 <script src="engine/multiTagEngine.js?v=2.5.0"></script>
 <script src="engine/tagShape.js?v=2.6.0"></script>
+<script src="engine/sizeReader.js?v=2.6.0"></script>
 <script src="engine/layoutRegressionTests.js?v=2.4.0"></script>
 
 <script type="text/babel" data-presets="react">
@@ -1738,6 +1739,32 @@ function TagShapeField(props) {
   var shape = props.shape;
   var err_state = React.useState(""), err = err_state[0], setErr = err_state[1];
   var inputRef = React.useRef(null);
+  // Sizes printed on the artwork: { src, status: "reading" | "done" | "failed", labels }.
+  var read_state = React.useState(null), read = read_state[0], setRead = read_state[1];
+  var sized_state = React.useState(null), sized = sized_state[0], setSized = sized_state[1];
+  var lastSizedKey = React.useRef("");
+
+  function startReading(img, src) {
+    if (typeof readArtworkSizes !== "function") return;
+    setRead({ src: src, status: "reading", labels: [] });
+    readArtworkSizes(img).then(function(labels) {
+      setRead(function(r) { return r && r.src === src ? { src: src, status: "done", labels: labels } : r; });
+    }, function() {
+      setRead(function(r) { return r && r.src === src ? { src: src, status: "failed", labels: [] } : r; });
+    });
+  }
+
+  // Once the sizes are read, fill in the size of the tag that is picked.
+  React.useEffect(function() {
+    if (!shape || !read || read.src !== shape.src || read.status !== "done") return;
+    var key = shape.src.length + ":" + shape.src.slice(-40) + "|" + (shape.pick ? shape.pick.x.toFixed(3) + "," + shape.pick.y.toFixed(3) : "auto");
+    if (lastSizedKey.current === key) return;
+    lastSizedKey.current = key;
+    var w = shape.img.naturalWidth || 1, h = shape.img.naturalHeight || 1;
+    var found = pickSizeForTag(read.labels, shape.inImage, w, h);
+    setSized(found);
+    if (found && props.onSize) props.onSize(Math.round(found.a * 1000) / 1000, Math.round(found.b * 1000) / 1000);
+  }, [shape, read]);
 
   function trace(img, src, name, sensitivity, pick) {
     var t = traceArtwork(img, sensitivity, pick);
@@ -1759,7 +1786,7 @@ function TagShapeField(props) {
     var reader = new FileReader();
     reader.onload = function() {
       var img = new Image();
-      img.onload = function() { trace(img, reader.result, f.name, 75); };
+      img.onload = function() { lastSizedKey.current = ""; setSized(null); trace(img, reader.result, f.name, 75); startReading(img, reader.result); };
       img.onerror = function() { setErr("That picture could not be opened."); };
       img.src = reader.result;
     };
@@ -1783,6 +1810,14 @@ function TagShapeField(props) {
             <path d={outline} fill="rgba(255,194,71,0.18)" stroke="#e53935" strokeWidth="2.5" vectorEffect="non-scaling-stroke" />
           </svg>
           <div className="tc-shape-side">
+            {read && read.src === shape.src && (
+              <span className={"tc-field-hint" + (read.status === "done" && sized && sized.ratioOff <= 0.15 ? " tc-shape-ok" : read.status === "reading" ? "" : " tc-shape-err")} role="status">
+                {read.status === "reading" ? "Reading the size printed on the artwork…"
+                  : read.status === "failed" ? "Could not read the size on the artwork. Type it in."
+                  : !sized ? "No size found next to this tag. Type it in."
+                  : "Size " + sized.a + " × " + sized.b + " in read from the artwork" + (sized.ratioOff > 0.15 ? ", but the drawing's proportions differ. Check it." : ". Check it.")}
+              </span>
+            )}
             {shape.tagCount > 1 && !shape.pick && (
               <span className="tc-field-hint tc-shape-err" role="status">{shape.tagCount} tags found in this picture. Tap the one to cost.</span>
             )}
@@ -3285,7 +3320,7 @@ function TagCostingCalculator() {
                   <Field label="Tag length"><NumberInput value={tagL} onChange={setTagL} suffix="in" /></Field>
                   <Field label="Tag width"><NumberInput value={tagW} onChange={setTagW} suffix="in" /></Field>
                 </div>
-                <TagShapeField shape={tagShape} onChange={function(t) { setTagShape(t); if (t && !t.isRect) setCutMethod("die"); }} />
+                <TagShapeField shape={tagShape} onChange={function(t) { setTagShape(t); if (t && !t.isRect) setCutMethod("die"); }} onSize={function(a, b) { setTagL(a); setTagW(b); }} />
                 <Field label="Cutting">
                   <div className="tc-choice-row" style={{ marginBottom: 0 }}>
                     <div className={"tc-choice" + (cutMethod === "die" ? " tc-choice-active" : "")} onClick={function() { setCutMethod("die"); }}>Die punch</div>

@@ -2527,3 +2527,4 @@ html, body {
 .tc-shape-sens { display: flex; align-items: center; gap: 8px; font-size: 13px; color: #cfdcf0; }
 .tc-shape-sens input { flex: 1; accent-color: #ffc247; }
 .tc-shape-err { color: #ff8a80; }
+.tc-shape-ok { color: #9be7a8; }
