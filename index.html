@@ -1759,7 +1759,7 @@ function TagShapeField(props) {
     var reader = new FileReader();
     reader.onload = function() {
       var img = new Image();
-      img.onload = function() { trace(img, reader.result, f.name, 60); };
+      img.onload = function() { trace(img, reader.result, f.name, 75); };
       img.onerror = function() { setErr("That picture could not be opened."); };
       img.src = reader.result;
     };

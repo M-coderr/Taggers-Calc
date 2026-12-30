@@ -49,20 +49,28 @@ function maskMorph(src, w, h, r, dilate) {
   return out;
 }
 
-// Fill every background pocket that the image border cannot reach.
+// Fill every background pocket inside a shape. A pocket counts as outside, and stays
+// empty, when it touches the picture's edge or spans nearly all of it: the inside of
+// a border frame drawn around the whole artwork sheet.
 function maskFillHoles(src, w, h) {
-  var out = new Uint8Array(w * h);
-  for (var i = 0; i < w * h; i++) out[i] = 1;
-  var stack = [];
-  function push(x, y) { var k = y * w + x; if (src[k] === 0 && out[k] === 1) { out[k] = 0; stack.push(k); } }
-  for (var x = 0; x < w; x++) { push(x, 0); push(x, h - 1); }
-  for (var y = 0; y < h; y++) { push(0, y); push(w - 1, y); }
-  while (stack.length) {
-    var k = stack.pop(), cx = k % w, cy = (k - cx) / w;
-    if (cx > 0) push(cx - 1, cy);
-    if (cx < w - 1) push(cx + 1, cy);
-    if (cy > 0) push(cx, cy - 1);
-    if (cy < h - 1) push(cx, cy + 1);
+  var out = new Uint8Array(w * h), seen = new Uint8Array(w * h), stack = [], region = [];
+  for (var i = 0; i < w * h; i++) out[i] = src[i];
+  for (var s0 = 0; s0 < w * h; s0++) {
+    if (src[s0] || seen[s0]) continue;
+    region.length = 0; seen[s0] = 1; stack.push(s0);
+    var x0 = w, y0 = h, x1 = -1, y1 = -1;
+    while (stack.length) {
+      var k = stack.pop(); region.push(k);
+      var cx = k % w, cy = (k - cx) / w;
+      if (cx < x0) x0 = cx; if (cx > x1) x1 = cx; if (cy < y0) y0 = cy; if (cy > y1) y1 = cy;
+      if (cx > 0 && !src[k - 1] && !seen[k - 1]) { seen[k - 1] = 1; stack.push(k - 1); }
+      if (cx < w - 1 && !src[k + 1] && !seen[k + 1]) { seen[k + 1] = 1; stack.push(k + 1); }
+      if (cy > 0 && !src[k - w] && !seen[k - w]) { seen[k - w] = 1; stack.push(k - w); }
+      if (cy < h - 1 && !src[k + w] && !seen[k + w]) { seen[k + w] = 1; stack.push(k + w); }
+    }
+    var touchesEdge = x0 === 0 || y0 === 0 || x1 === w - 1 || y1 === h - 1;
+    var spansSheet = (x1 - x0 + 1) >= w * 0.85 && (y1 - y0 + 1) >= h * 0.85;
+    if (!touchesEdge && !spansSheet) for (var r = 0; r < region.length; r++) out[region[r]] = 1;
   }
   return out;
 }
@@ -167,15 +175,20 @@ function traceArtwork(img, sensitivity, pick) {
 
   // Background colour: the median colour around the picture's edge. A pixel is tag
   // when any channel differs enough from it, so pale tags on white still show.
+  // Rings a little inside the edge too, so a border line drawn on the edge is not
+  // taken for the background.
   var edgeIdx = [];
-  for (var x = pad; x < W - pad; x++) edgeIdx.push(pad * W + x, (H - pad - 1) * W + x);
-  for (var y = pad; y < H - pad; y++) edgeIdx.push(y * W + pad, y * W + W - pad - 1);
+  [0, Math.round(Math.min(w, h) * 0.015), Math.round(Math.min(w, h) * 0.03)].forEach(function(inset) {
+    var l = pad + inset, t = pad + inset, r = W - pad - 1 - inset, b = H - pad - 1 - inset;
+    for (var x = l; x <= r; x++) edgeIdx.push(t * W + x, b * W + x);
+    for (var y = t; y <= b; y++) edgeIdx.push(y * W + l, y * W + r);
+  });
   function median(ch) {
     var v = edgeIdx.map(function(k) { return data[k * 4 + ch]; }).sort(function(p, q) { return p - q; });
     return v[Math.floor(v.length / 2)];
   }
   var bgR = median(0), bgG = median(1), bgB = median(2);
-  var thr = 10 + (100 - (sensitivity == null ? 60 : sensitivity));
+  var thr = 10 + (100 - (sensitivity == null ? 75 : sensitivity));
 
   var fg = new Uint8Array(W * H);
   for (var j = 0; j < W * H; j++) {
@@ -215,7 +228,7 @@ function traceArtwork(img, sensitivity, pick) {
     mask: mask, mw: mw, mh: mh, pts: pts,
     fill: fill,
     // Rounded corners and a string hole still count as a rectangle.
-    isRect: fill > 0.965,
+    isRect: fill > 0.985,
     pick: pick || null,
     // How many tag-sized shapes the picture holds (front, back, mock-up...).
     tagCount: blob.tagLike,
