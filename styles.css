@@ -2592,3 +2592,10 @@ button.db-solid.db-busy:disabled { opacity: 1; cursor: progress; }
   .tc-picker-back { align-items: flex-end; padding: 0; }
   .tc-picker { width: 100%; max-height: 82vh; border-radius: 14px 14px 0 0; border-bottom: 0; }
 }
+
+/* Drop an artwork anywhere on the page. */
+.tc-drop-zone { position: fixed; inset: 0; z-index: 10001; display: flex; align-items: center; justify-content: center; background: rgba(4, 12, 28, 0.78); pointer-events: none; }
+.tc-drop-zone > div { display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 48px 64px; border: 3px dashed var(--stamp, #ffc247); border-radius: 14px; color: #fff; text-align: center; }
+.tc-drop-zone svg { color: var(--stamp, #ffc247); }
+.tc-drop-zone strong { font-size: 22px; }
+.tc-drop-zone span { color: #b9cdea; }

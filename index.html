@@ -9,7 +9,7 @@
 <link rel="manifest" href="lib/app/manifest.json" />
 <link rel="icon" href="lib/app/icon-192.png" />
 <link rel="apple-touch-icon" href="lib/app/icon-180.png" />
-<link rel="stylesheet" href="styles.css?v=2.8.6" />
+<link rel="stylesheet" href="styles.css?v=2.8.7" />
 <script>
 // Chrome offers installing before the app has loaded, so keep the offer for the Install button.
 window.addEventListener("beforeinstallprompt", function(e) {
@@ -45,15 +45,15 @@ window.addEventListener("beforeinstallprompt", function(e) {
 
 <script src="engine/optimizer.js?v=2.4.0"></script>
 <script src="engine/productionAnalyzer.js?v=2.4.0"></script>
-<script src="engine/layoutOptimizer.js?v=2.8.6"></script>
+<script src="engine/layoutOptimizer.js?v=2.8.7"></script>
 
 <script src="engine/wasteEngine.js?v=2.4.0"></script>
 <script src="engine/costingEngine.js?v=2.5.0"></script>
-<script src="engine/multiTagEngine.js?v=2.8.6"></script>
-<script src="engine/tagShape.js?v=2.8.6"></script>
-<script src="engine/sizeReader.js?v=2.8.6"></script>
-<script src="engine/layoutPdf.js?v=2.8.6"></script>
-<script src="engine/orderSet.js?v=2.8.6"></script>
+<script src="engine/multiTagEngine.js?v=2.8.7"></script>
+<script src="engine/tagShape.js?v=2.8.7"></script>
+<script src="engine/sizeReader.js?v=2.8.7"></script>
+<script src="engine/layoutPdf.js?v=2.8.7"></script>
+<script src="engine/orderSet.js?v=2.8.7"></script>
 <script src="engine/layoutRegressionTests.js?v=2.4.0"></script>
 
 <script type="text/babel" data-presets="react">
@@ -1929,6 +1929,34 @@ function OrderSetField(props) {
   function onFile(e) {
     var f = e.target.files && e.target.files[0];
     e.target.value = "";
+    loadFile(f);
+  }
+
+  // Drag an artwork from the computer and drop it anywhere on the page.
+  var drag_state = React.useState(false), dragging = drag_state[0], setDragging = drag_state[1];
+  var loadRef = React.useRef(null);
+  loadRef.current = loadFile;
+  React.useEffect(function() {
+    var depth = 0;
+    function hasFiles(e) { var t = e.dataTransfer && e.dataTransfer.types; return !!t && Array.prototype.indexOf.call(t, "Files") >= 0; }
+    function enter(e) { if (!hasFiles(e)) return; e.preventDefault(); depth++; setDragging(true); }
+    function over(e) { if (!hasFiles(e)) return; e.preventDefault(); e.dataTransfer.dropEffect = "copy"; }
+    function leave(e) { if (!hasFiles(e)) return; depth = Math.max(0, depth - 1); if (!depth) setDragging(false); }
+    function drop(e) {
+      if (!hasFiles(e)) return;
+      e.preventDefault(); depth = 0; setDragging(false);
+      var f = e.dataTransfer.files && e.dataTransfer.files[0];
+      if (f) loadRef.current(f);
+    }
+    window.addEventListener("dragenter", enter); window.addEventListener("dragover", over);
+    window.addEventListener("dragleave", leave); window.addEventListener("drop", drop);
+    return function() {
+      window.removeEventListener("dragenter", enter); window.removeEventListener("dragover", over);
+      window.removeEventListener("dragleave", leave); window.removeEventListener("drop", drop);
+    };
+  }, []);
+
+  function loadFile(f) {
     if (!f) return;
     if (!/^image\//.test(f.type)) { setErr("Choose a picture: JPG, PNG or SVG."); return; }
     setErr("");
@@ -1998,7 +2026,8 @@ function OrderSetField(props) {
       <button type="button" className="tc-art-upload" onClick={function() { inputRef.current && inputRef.current.click(); }}>
         <ImageIcon size={18} /> {art ? "Upload another artwork" : "Upload artwork"}
       </button>
-      {!art && <span className="tc-field-hint">Coster finds the tags, reads their sizes and costs the whole order. No artwork? Type the size below.</span>}
+      {!art && <span className="tc-field-hint">{props.phone ? "" : "Or drag the artwork onto this page. "}Coster finds the tags, reads their sizes and costs the whole order. No artwork? Type the size below.</span>}
+      {dragging && <div className="tc-drop-zone" aria-hidden="true"><div><ImageIcon size={40} /><strong>Drop the artwork to cost it</strong><span>JPG, PNG or SVG</span></div></div>}
       <input ref={inputRef} type="file" accept="image/*,.svg" hidden onChange={onFile} />
       {err && <span className="tc-field-hint tc-shape-err" role="alert">{err}</span>}
       {art && (
@@ -3764,7 +3793,7 @@ function TagCostingCalculator() {
               </div>
               <div className={"tc-input-card db-cut-card" + (jobMode === "multi" ? " tc-input-card-wide" : "") + (showAdvancedLayout ? " db-adv-open" : "")}>
               <div className="tc-section-title"><Scissors /> Tags in this order</div>
-              <OrderSetField pieces={orderPieces} setPieces={setOrderPieces} paperOptions={setPapers.opts} defaultPaperKey={defaultSetPaper} single={jobMode !== "set"} />
+              <OrderSetField phone={phone} pieces={orderPieces} setPieces={setOrderPieces} paperOptions={setPapers.opts} defaultPaperKey={defaultSetPaper} single={jobMode !== "set"} />
               {jobMode === "single" ? (
                 <Field label="Cutting">
                   <div className="tc-choice-row" style={{ marginBottom: 0 }}>
