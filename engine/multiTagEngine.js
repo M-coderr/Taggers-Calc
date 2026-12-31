@@ -888,7 +888,8 @@ function generateMultiTagLayouts(sheetL, sheetW, tagsList, overlapIn, marginIn, 
       whySelected.push(guillotineCuts + ' guillotine slitting cut' + (guillotineCuts > 1 ? 's' : '') + ' required (' + totalPiecesRun.toLocaleString() + ' pulls)');
     }
     if (util >= 65) whySelected.push('Paper utilization: ' + util.toFixed(1) + '%');
-    if (cfg.formation === "strip") whySelected.push('Cavities per tag sized so every order finishes on the fewest sheets');
+    if (cfg.formation === "free") whySelected.push('Tags turned and placed in the gaps so every order finishes on the fewest sheets');
+    else if (cfg.formation === "strip") whySelected.push('Cavities per tag sized so every order finishes on the fewest sheets');
     else whySelected.push('Balanced ' + cfg.multiplier + 'x ratio across all tag SKUs');
 
     var dieCategory = cfg.totalPieces === 1 ? "Bigger Die (1 pc)" : ("Smaller Die (" + cfg.totalPieces + " pcs)");
@@ -1162,6 +1163,179 @@ function generateMultiTagLayouts(sheetL, sheetW, tagsList, overlapIn, marginIn, 
   }
 
   runStripPack();
+  runBlockPack();
+
+  // ---------------------------------------------------------------
+  // Free packing: like a hand-made mixed die. Each piece's tags go in blocks
+  // (rows x columns of one piece, turned either way), placed one by one in the
+  // free space left (max-rects), so one block can lie sideways to fill a gap.
+  // Cavities are sized to the quantities, as in strip packing.
+  // ---------------------------------------------------------------
+  function runBlockPack() {
+    var T = activeTags.length;
+    if (T < 1 || T > 4) return;
+    var EPS = 1e-6;
+    var g = gutter;
+    var tg = activeTags.map(function(t) {
+      return { l: Number(t.l), w: Number(t.w), qty: Math.max(1, Math.round(Number(t.qty) || 5000)),
+        sh: !!removeSameTagBleed && !t.noShare };
+    });
+    function span(n, size, sh) { return n * size + (n - 1) * (sh ? 0 : g); }
+
+    // Places need[t] tags of every piece in W (across, x) by L (along, y), or null.
+    function pack(need, W, L, strategy) {
+      var free = [{ x: 0, y: 0, w: W + g, h: L + g }];
+      var rem = need.slice(), placed = [];
+      var guard = 0;
+      while (rem.some(function(r) { return r > 0; })) {
+        if (++guard > 80) return null;
+        var best = null;
+        for (var t = 0; t < T; t++) {
+          if (rem[t] <= 0) continue;
+          var tt = tg[t];
+          var orients = Math.abs(tt.l - tt.w) < EPS ? [0] : [0, 1];
+          for (var oi = 0; oi < orients.length; oi++) {
+            var o = orients[oi];
+            var tx = o ? tt.l : tt.w, ty = o ? tt.w : tt.l;
+            var maxA = 0; while (span(maxA + 1, tx, tt.sh) <= W + EPS) maxA++;
+            var maxB = 0; while (span(maxB + 1, ty, tt.sh) <= L + EPS) maxB++;
+            for (var a = 1; a <= Math.min(maxA, rem[t]); a++) {
+             var bTop = Math.min(maxB, Math.floor(rem[t] / a));
+             // Fixed passes try only the tallest block; retries try every height.
+             for (var b = bTop; b >= (typeof strategy === "object" ? 1 : bTop) && b >= 1; b--) {
+              var fw = span(a, tx, tt.sh) + g, fh = span(b, ty, tt.sh) + g, cnt = a * b;
+              for (var fi = 0; fi < free.length; fi++) {
+                var f = free[fi];
+                if (fw > f.w + EPS || fh > f.h + EPS) continue;
+                var ss = Math.min(f.w - fw, f.h - fh);
+                var sc;
+                if (typeof strategy === "object") sc = [-cnt * strategy.c + ss * strategy.s + f.y * strategy.y + f.x * strategy.x + (fw * fh) * strategy.a + t * strategy.t + o * strategy.o];
+                else if (strategy === 0) sc = [-cnt, ss, f.y, f.x];
+                else if (strategy === 1) sc = [ss, -cnt, f.y, f.x];
+                else if (strategy === 2) sc = [-cnt, f.y, f.x, ss];
+                else sc = [-(fw * fh), ss, f.y, f.x];
+                var better = !best;
+                if (!better) for (var k = 0; k < sc.length; k++) {
+                  if (sc[k] < best.sc[k] - EPS) { better = true; break; }
+                  if (sc[k] > best.sc[k] + EPS) break;
+                }
+                if (better) best = { sc: sc, t: t, o: o, a: a, b: b, tx: tx, ty: ty, x: f.x, y: f.y, fw: fw, fh: fh, cnt: cnt };
+              }
+             }
+            }
+          }
+        }
+        if (!best) return null;
+        placed.push(best);
+        rem[best.t] -= best.cnt;
+        // Max-rects split of every free space the block overlaps.
+        var nf = [];
+        free.forEach(function(f) {
+          var bx0 = best.x, by0 = best.y, bx1 = best.x + best.fw, by1 = best.y + best.fh;
+          if (bx0 >= f.x + f.w - EPS || bx1 <= f.x + EPS || by0 >= f.y + f.h - EPS || by1 <= f.y + EPS) { nf.push(f); return; }
+          if (bx0 > f.x + EPS) nf.push({ x: f.x, y: f.y, w: bx0 - f.x, h: f.h });
+          if (bx1 < f.x + f.w - EPS) nf.push({ x: bx1, y: f.y, w: f.x + f.w - bx1, h: f.h });
+          if (by0 > f.y + EPS) nf.push({ x: f.x, y: f.y, w: f.w, h: by0 - f.y });
+          if (by1 < f.y + f.h - EPS) nf.push({ x: f.x, y: by1, w: f.w, h: f.y + f.h - by1 });
+        });
+        free = nf.filter(function(f, i) {
+          return !nf.some(function(o2, j) {
+            return j !== i && o2.x <= f.x + EPS && o2.y <= f.y + EPS && o2.x + o2.w >= f.x + f.w - EPS && o2.y + o2.h >= f.y + f.h - EPS
+              && (j < i || !(Math.abs(o2.x - f.x) < EPS && Math.abs(o2.y - f.y) < EPS && Math.abs(o2.w - f.w) < EPS && Math.abs(o2.h - f.h) < EPS));
+          });
+        });
+      }
+      return placed;
+    }
+    function packAny(need, W, L) {
+      for (var st = 0; st < 4; st++) { var r = pack(need, W, L, st); if (r) return r; }
+      return null;
+    }
+    // Seeded retries with varied preferences: same result every time for the same job.
+    function packTry(need, W, L, tries) {
+      var seed = 12345;
+      function rnd() { seed = (seed * 1103515245 + 12345) % 2147483648; return seed / 2147483648; }
+      for (var i = 0; i < tries; i++) {
+        var w = { c: rnd() * 4, s: rnd() * 2, y: rnd() * 0.5, x: rnd() * 0.5, a: -rnd() * 0.3, t: (rnd() - 0.5) * 2, o: (rnd() - 0.5) * 2 };
+        var r = pack(need, W, L, w);
+        if (r) return r;
+      }
+      return null;
+    }
+
+    for (var ni = 1; ni <= 8; ni++) {
+      for (var mi = 1; mi <= 8; mi++) {
+        var pW = sheetW / ni, pL = sheetL / mi, P = ni * mi;
+        if (overridePieces && manualPiecesPerSheet > 0 && P !== manualPiecesPerSheet) continue;
+        if (!fitsFeed(pL, pW) || !meetsMinSize(pL, pW)) continue;
+        var u = getUsablePiece(pL, pW);
+        var W = u.usableW, L = u.usableL;
+        // Fewest sheets: no fewer than the paper area allows.
+        var areaPer = tg.reduce(function(acc, t) { return acc + t.qty * t.l * t.w; }, 0);
+        var lo = Math.max(1, Math.ceil(areaPer / (P * W * L))), hi = 1;
+        tg.forEach(function(t) { hi = Math.max(hi, Math.ceil(t.qty / P)); });
+        function needFor(S) { return tg.map(function(t) { return Math.ceil(t.qty / (S * P)); }); }
+        if (needFor(lo).reduce(function(x, y) { return x + y; }, 0) > 80) {
+          // Too many cavities to place one by one: start where it is reasonable.
+          while (lo < hi && needFor(lo).reduce(function(x, y) { return x + y; }, 0) > 80) lo = Math.ceil(lo * 1.25);
+        }
+        if (!packAny(needFor(hi), W, L)) continue;
+        while (lo < hi) {
+          var mid = Math.floor((lo + hi) / 2);
+          if (packAny(needFor(mid), W, L)) hi = mid; else lo = mid + 1;
+        }
+        var plan = packAny(needFor(hi), W, L);
+        if (!plan) continue;
+        // Fewer sheets with retries, while the die stays small enough to try.
+        for (var down = 0; down < 6 && hi > 1; down++) {
+          var nd = needFor(hi - 1);
+          if (nd.join() === needFor(hi).join()) { hi--; continue; }
+          if (nd.reduce(function(x, y) { return x + y; }, 0) > 40) break;
+          var better = packTry(nd, W, L, 150);
+          if (!better) break;
+          plan = better; hi--;
+        }
+        var blocks = [], idNext = {}, slotsByT = {}, maxX = 0, maxY = 0;
+        plan.forEach(function(pc) {
+          var tt = tg[pc.t], tObj = activeTags[pc.t];
+          var b = {
+            tagIndex: pc.t,
+            tagName: tObj.name || ("Tag " + (pc.t + 1)),
+            tagPrefix: String.fromCharCode(65 + (pc.t % 26)),
+            tagColor: getMultiTagColor(pc.t),
+            targetQty: tt.qty,
+            slots: pc.cnt, count: pc.cnt,
+            sharedCut: tt.sh,
+            crease: !!tObj.crease,
+            idStart: idNext[pc.t] || 0,
+            tagL: pc.ty, tagW: pc.tx, rows: pc.b, cols: pc.a,
+            cutL: tt.sh ? pc.ty : pc.ty + 2 * actualOverlap,
+            cutW: tt.sh ? pc.tx : pc.tx + 2 * actualOverlap,
+            spanL: span(pc.b, pc.ty, tt.sh), spanW: span(pc.a, pc.tx, tt.sh),
+            xOffset: pc.x, yOffset: pc.y,
+            gapsRemovedL: 0, gapsRemovedW: 0
+          };
+          b.isRotated = Math.abs(b.tagL - tt.l) > EPS;
+          idNext[pc.t] = (idNext[pc.t] || 0) + pc.cnt;
+          slotsByT[pc.t] = (slotsByT[pc.t] || 0) + pc.cnt;
+          maxX = Math.max(maxX, b.xOffset + b.spanW); maxY = Math.max(maxY, b.yOffset + b.spanL);
+          blocks.push(b);
+        });
+        blocks.forEach(function(b) { b.ratioUp = slotsByT[b.tagIndex]; });
+        addMultiCandidate({
+          multiplier: 0,
+          formation: "free",
+          formationLabel: "Free packed (tags turned to fill the die)",
+          pL: pL, pW: pW, ni: ni, mi: mi,
+          totalPieces: P,
+          blocks: blocks,
+          boundL: maxY, boundW: maxX,
+          totalSlotsThisM: blocks.reduce(function(x, b) { return x + b.slots; }, 0),
+          keySuffix: "f"
+        });
+      }
+    }
+  }
   } // end runSearchWithTags
 
   runSearchWithTags(tagsWithRatio);
