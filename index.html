@@ -9,7 +9,7 @@
 <link rel="manifest" href="lib/app/manifest.json" />
 <link rel="icon" href="lib/app/icon-192.png" />
 <link rel="apple-touch-icon" href="lib/app/icon-180.png" />
-<link rel="stylesheet" href="styles.css?v=2.8.1" />
+<link rel="stylesheet" href="styles.css?v=2.8.3" />
 <script>
 // Chrome offers installing before the app has loaded, so keep the offer for the Install button.
 window.addEventListener("beforeinstallprompt", function(e) {
@@ -45,15 +45,15 @@ window.addEventListener("beforeinstallprompt", function(e) {
 
 <script src="engine/optimizer.js?v=2.4.0"></script>
 <script src="engine/productionAnalyzer.js?v=2.4.0"></script>
-<script src="engine/layoutOptimizer.js?v=2.8.1"></script>
+<script src="engine/layoutOptimizer.js?v=2.8.3"></script>
 
 <script src="engine/wasteEngine.js?v=2.4.0"></script>
 <script src="engine/costingEngine.js?v=2.5.0"></script>
-<script src="engine/multiTagEngine.js?v=2.8.1"></script>
-<script src="engine/tagShape.js?v=2.8.1"></script>
-<script src="engine/sizeReader.js?v=2.8.1"></script>
-<script src="engine/layoutPdf.js?v=2.8.1"></script>
-<script src="engine/orderSet.js?v=2.8.1"></script>
+<script src="engine/multiTagEngine.js?v=2.8.3"></script>
+<script src="engine/tagShape.js?v=2.8.3"></script>
+<script src="engine/sizeReader.js?v=2.8.3"></script>
+<script src="engine/layoutPdf.js?v=2.8.3"></script>
+<script src="engine/orderSet.js?v=2.8.3"></script>
 <script src="engine/layoutRegressionTests.js?v=2.4.0"></script>
 
 <script type="text/babel" data-presets="react">
@@ -1987,21 +1987,12 @@ function OrderSetField(props) {
             {p.sizeNote === "read" && <span className="tc-field-hint tc-shape-ok">Size read from the artwork. Check it.</span>}
             {p.sizeNote === "check" && <span className="tc-field-hint tc-shape-err">Size read from the artwork, but the drawing's proportions differ. Check it.</span>}
             {p.sizeNote === "none" && <span className="tc-field-hint tc-shape-err">No size found for this piece. Type it in.</span>}
-            {!props.single && <div className="tc-row">
-              <label className="tc-field"><span className="tc-field-label">Paper</span>
+            {!props.single && <label className="tc-field"><span className="tc-field-label">Paper</span>
                 <select className="tc-agent-select" value={p.paperKey} onChange={function(e) { update(i, { paperKey: e.target.value }); }}>
                   <option value="">Same sheet</option>
                   {paperOpts.map(function(o) { return <option key={o.key} value={o.key}>{o.label}</option>; })}
                 </select>
-              </label>
-              <label className="tc-field"><span className="tc-field-label">Lamination</span>
-                <select className="tc-agent-select" value={p.lam} onChange={function(e) { update(i, { lam: e.target.value }); }}>
-                  <option value="same">Same as order</option>
-                  <option value="on">Matt lamination</option>
-                  <option value="off">No lamination</option>
-                </select>
-              </label>
-            </div>}
+              </label>}
             {!props.single && <Field label="Quantity of this piece"><NumberInput value={p.qty || ""} onChange={function(v) { update(i, { qty: v }); }} placeholder="Same as order" /></Field>}
             <Toggle checked={!!p.crease} onChange={function(v) { update(i, { crease: v }); }} onLabel="Folding tag: crease line in the middle" offLabel="Flat tag, no fold" />
           </div>
@@ -2698,6 +2689,17 @@ function TagCostingCalculator() {
     }
   }
 
+  // The layout search can take a few seconds: show "Calculating…" first, let the
+  // screen draw it, then run the costing.
+  var calcBusy_state = useState(false), calcBusy = calcBusy_state[0], setCalcBusy = calcBusy_state[1];
+  function startCalculate() {
+    if (calcBusy) return;
+    setCalcBusy(true);
+    var run = handleCalculateQuote;
+    requestAnimationFrame(function() { setTimeout(function() {
+      try { run(); } finally { setCalcBusy(false); }
+    }, 30); });
+  }
   function handleCalculateQuote() {
     if (jobMode === "set") { handleCalculateSet(); return; }
     if (!isOwner && !selectedSheet) return;
@@ -3991,8 +3993,8 @@ function TagCostingCalculator() {
                       <button type="button" onClick={handleDownloadTicketPng}><ImageIcon size={16} /> Download PNG</button>
                     </div>
                   </>) : (<>
-                    <div>{hasCalculated ? "No layout fits this sheet. Check the tag and sheet sizes." : (missingInput || "Ready to price this job.")}</div>
-                    <button type="button" className="db-solid" onClick={handleCalculateQuote} disabled={hasCalculated || !!missingInput}><Calculator size={16} /> Calculate price</button>
+                    <div role="status">{calcBusy ? "Finding the best layout and price…" : hasCalculated ? "No layout fits this sheet. Check the tag and sheet sizes." : (missingInput || "Ready to price this job.")}</div>
+                    <button type="button" className={"db-solid" + (calcBusy ? " db-busy" : "")} onClick={startCalculate} disabled={calcBusy || hasCalculated || !!missingInput} aria-busy={calcBusy}>{calcBusy ? <><span className="db-spinner" aria-hidden="true" /> Calculating…</> : <><Calculator size={16} /> Calculate price</>}</button>
                   </>)}
                 </section>
               </aside>

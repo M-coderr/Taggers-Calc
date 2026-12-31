@@ -2562,3 +2562,13 @@ html, body {
 .tc-art-upload:hover { filter: brightness(1.06); }
 .tc-art-upload:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
 .tc-add-piece { display: inline-flex; align-items: center; gap: 6px; margin-top: 8px; font: inherit; }
+
+/* Calculate button while the costing runs. */
+.db-spinner {
+  display: inline-block; width: 16px; height: 16px; border-radius: 50%;
+  border: 2px solid currentColor; border-right-color: transparent;
+  animation: db-spin 0.8s linear infinite; vertical-align: -3px;
+}
+@keyframes db-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .db-spinner { animation-duration: 2.4s; } }
+button.db-solid.db-busy:disabled { opacity: 1; cursor: progress; }
