@@ -2615,3 +2615,10 @@ button.db-solid.db-busy:disabled { opacity: 1; cursor: progress; }
 .db-menu-item:hover, .db-menu-item:focus-visible { background: #1b427a; outline: none; }
 .db-menu-on { color: var(--stamp, #ffc247); font-weight: 700; }
 .db-menu-rule { height: 1px; margin: 6px 4px; background: #2c4a78; }
+
+/* Coster trimmed the tag to fit more: say so plainly. */
+.tc-trim-note { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; margin: 8px 0 4px; padding: 10px 12px; border: 1px solid var(--stamp, #ffc247); border-radius: 6px; background: rgba(255, 194, 71, 0.12); color: #fff; font-size: 14px; line-height: 1.4; }
+.tc-trim-note svg { color: var(--stamp, #ffc247); flex: none; }
+.tc-trim-note span { flex: 1 1 200px; }
+.tc-trim-note button { min-height: 36px; padding: 4px 12px; background: none; border: 1px solid #fff; border-radius: 4px; color: #fff; font: inherit; font-weight: 700; cursor: pointer; }
+.tc-trim-note button:hover { background: rgba(255,255,255,.1); }

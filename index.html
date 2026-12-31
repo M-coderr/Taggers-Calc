@@ -9,7 +9,7 @@
 <link rel="manifest" href="lib/app/manifest.json" />
 <link rel="icon" href="lib/app/icon-192.png" />
 <link rel="apple-touch-icon" href="lib/app/icon-180.png" />
-<link rel="stylesheet" href="styles.css?v=2.9.3" />
+<link rel="stylesheet" href="styles.css?v=2.9.4" />
 <script>
 // Chrome offers installing before the app has loaded, so keep the offer for the Install button.
 window.addEventListener("beforeinstallprompt", function(e) {
@@ -45,15 +45,15 @@ window.addEventListener("beforeinstallprompt", function(e) {
 
 <script src="engine/optimizer.js?v=2.4.0"></script>
 <script src="engine/productionAnalyzer.js?v=2.4.0"></script>
-<script src="engine/layoutOptimizer.js?v=2.9.3"></script>
+<script src="engine/layoutOptimizer.js?v=2.9.4"></script>
 
 <script src="engine/wasteEngine.js?v=2.4.0"></script>
 <script src="engine/costingEngine.js?v=2.5.0"></script>
-<script src="engine/multiTagEngine.js?v=2.9.3"></script>
-<script src="engine/tagShape.js?v=2.9.3"></script>
-<script src="engine/sizeReader.js?v=2.9.3"></script>
-<script src="engine/layoutPdf.js?v=2.9.3"></script>
-<script src="engine/orderSet.js?v=2.9.3"></script>
+<script src="engine/multiTagEngine.js?v=2.9.4"></script>
+<script src="engine/tagShape.js?v=2.9.4"></script>
+<script src="engine/sizeReader.js?v=2.9.4"></script>
+<script src="engine/layoutPdf.js?v=2.9.4"></script>
+<script src="engine/orderSet.js?v=2.9.4"></script>
 <script src="engine/layoutRegressionTests.js?v=2.4.0"></script>
 
 <script type="text/babel" data-presets="react">
@@ -2063,9 +2063,20 @@ function OrderSetField(props) {
               {pieces.length === 1 && (p.l > 0 || p.w > 0 || p.shape) && <button type="button" className="tc-multi-tag-del" onClick={function() { setArt(null); setErr(""); setPieces([newPiece(0)]); }} aria-label="Clear this tag"><X size={14} /></button>}
             </div>
             <div className="tc-row">
-              <Field label="Length"><NumberInput value={p.l} onChange={function(v) { update(i, { l: v, sizeNote: null }); }} suffix="in" /></Field>
-              <Field label="Width"><NumberInput value={p.w} onChange={function(v) { update(i, { w: v, sizeNote: null }); }} suffix="in" /></Field>
+              <Field label="Length"><NumberInput value={p.l} onChange={function(v) { update(i, { l: v, sizeNote: null, trimmedFrom: null, noTrim: false }); }} suffix="in" /></Field>
+              <Field label="Width"><NumberInput value={p.w} onChange={function(v) { update(i, { w: v, sizeNote: null, trimmedFrom: null, noTrim: false }); }} suffix="in" /></Field>
             </div>
+            {p.trimmedFrom && (function() {
+              var t = p.trimmedFrom, side = function(mm) { return (mm / 2) + " mm each side"; };
+              var what = t.dl && t.dw ? (t.dl === t.dw ? side(t.dl) + " on both sizes" : "length " + side(t.dl) + ", width " + side(t.dw)) : t.dl ? "length " + side(t.dl) : "width " + side(t.dw);
+              return (
+                <div className="tc-trim-note" role="status">
+                  <Scissors size={16} />
+                  <span><strong>Tag trimmed by Coster</strong> from {t.l} × {t.w}" to {p.l} × {p.w}" ({what}) so a sheet fits {t.tags} tags instead of {t.baseTags}.</span>
+                  <button type="button" onClick={function() { update(i, { l: t.l, w: t.w, trimmedFrom: null, noTrim: true }); }}>Use full size</button>
+                </div>
+              );
+            })()}
             {p.sizeNote === "read" && <span className="tc-field-hint tc-shape-ok">Size read from the artwork. Check it.</span>}
             {p.sizeNote === "check" && <span className="tc-field-hint tc-shape-err">Size read from the artwork, but the drawing's proportions differ. Check it.</span>}
             {p.sizeNote === "none" && <span className="tc-field-hint tc-shape-err">No size found for this piece. Type it in.</span>}
@@ -2780,11 +2791,58 @@ function TagCostingCalculator() {
       try { run(); } finally { setCalcBusy(false); }
     }, 30); });
   }
+  // The owner allows a tag up to 2 mm smaller on each side when that makes the job
+  // cheaper (more tags a sheet). Coster then uses the trimmed size and says so.
+  var TRIM_MAX_MM = 2;
+  function findTagTrim() {
+    var p0 = orderPieces[0];
+    if (jobMode !== "single" || activeShape || !p0 || p0.noTrim || p0.trimmedFrom) return null;
+    var L = Number(tagL) || 0, W = Number(tagW) || 0;
+    if (!(L > 0 && W > 0)) return null;
+    var oIn = isFlash ? 0 : mm2in(AUTO_OVERLAP_MM), mIn = mm2in(Number(insideMarginMM) || 0);
+    var fOff = printMethod === 'offset' ? [Number(feedOffsetL) || 0, Number(feedOffsetW) || 0] : [0, 0];
+    var fHand = printMethod === 'hand' ? [Number(feedHandL) || 0, Number(feedHandW) || 0] : [0, 0];
+    var params = buildSingleCostParams(oIn, mIn);
+    function top(l, w) {
+      var c = generateAllLayouts(Number(sheetL) || 0, Number(sheetW) || 0, l, w, oIn, mIn, params.productionQty, fOff, fHand, params);
+      if (!c || !c.length) return null;
+      var cost = c[0].jobCost ? c[0].jobCost.subtotal : computeCosts(Object.assign({}, c[0], { autoPiecesPerSheet: c[0].totalPieces }), params).totalCost;
+      return { tags: c[0].totalTagsPerSheet, cost: cost };
+    }
+    var base = top(L, W);
+    if (!base) return null;
+    var best = null, steps = [0, 1, 2, 3, 4]; // total mm off a side pair: 0 to 2 mm each side
+    steps.forEach(function(dl) { steps.forEach(function(dw) {
+      if (!dl && !dw) return;
+      var l = Math.round((L - dl / 25.4) * 1000) / 1000, w = Math.round((W - dw / 25.4) * 1000) / 1000;
+      var r = top(l, w);
+      if (!r || r.tags <= base.tags || r.cost > base.cost * 0.99) return;
+      if (!best || r.cost < best.cost - 0.5 || (Math.abs(r.cost - best.cost) <= 0.5 && dl + dw < best.dl + best.dw))
+        best = { l: l, w: w, dl: dl, dw: dw, cost: r.cost, tags: r.tags, baseTags: base.tags };
+    }); });
+    return best;
+  }
+  var trimRecalc_state = useState(null), trimRecalc = trimRecalc_state[0], setTrimRecalc = trimRecalc_state[1];
+  useEffect(function() {
+    if (!trimRecalc || Number(tagL) !== trimRecalc.l || Number(tagW) !== trimRecalc.w) return;
+    setTrimRecalc(null);
+    startCalculate();
+  }, [trimRecalc, tagL, tagW]);
+
   function handleCalculateQuote() {
     if (jobMode === "set") { handleCalculateSet(); return; }
     if (!isOwner && !selectedSheet) return;
     if (Number(sheetL) <= 0 || Number(sheetW) <= 0) return;
     if (jobMode === "single" && (Number(tagL) <= 0 || Number(tagW) <= 0)) return;
+    var trim = null;
+    try { trim = findTagTrim(); } catch (e) { trim = null; }
+    if (trim) {
+      setOrderPieces(function(list) { return list.map(function(q, k) {
+        return k === 0 ? Object.assign({}, q, { l: trim.l, w: trim.w, trimmedFrom: { l: Number(tagL), w: Number(tagW), dl: trim.dl, dw: trim.dw, tags: trim.tags, baseTags: trim.baseTags } }) : q;
+      }); });
+      setTrimRecalc({ l: trim.l, w: trim.w });
+      return;
+    }
     var targetIdx = (typeof safeAltIdx === "number" && safeAltIdx >= 0) ? safeAltIdx : 0;
     var res = runCalculation(targetIdx);
     setLayoutCandidates(res.candidates);
@@ -2820,7 +2878,7 @@ function TagCostingCalculator() {
               var made = (res.calcResult.itemizedTags || []).find(function(it) { return it.tagIndex === ti; });
               return (t.name || "Tag") + ": " + t.l + "x" + t.w + '"' + (made ? " (" + made.slots + " UP)" : "");
             }).join(", ") + ")")
-          : (tagL + '" × ' + tagW + '"' + (activeShape ? " shaped (" + activeShape.name + ")" : "")),
+          : (tagL + '" × ' + tagW + '"' + (activeShape ? " shaped (" + activeShape.name + ")" : "") + (orderPieces[0] && orderPieces[0].trimmedFrom ? " (trimmed from " + orderPieces[0].trimmedFrom.l + '" × ' + orderPieces[0].trimmedFrom.w + '")' : "")),
         orderQty: jobQty,
         printMethod: printMethod === "offset" ? "Offset" : ("Screen (" + colors + " col)"),
         lamination: finishingParts.join(" / "),
@@ -3679,7 +3737,7 @@ function TagCostingCalculator() {
                     }}><Printer size={14} /> Export PDF</button>
                   </div>
                 </div>
-                {suggestedLayout && jobMode === "single" && (
+                {false && suggestedLayout && jobMode === "single" && (
                   <div className="db-tip">
                     <div>
                       <strong>Less waste with a slightly smaller tag.</strong> At {suggestedLayout.tagL.toFixed(3)} × {suggestedLayout.tagW.toFixed(3)}" (-{suggestedLayout.dec.toFixed(3)}") a sheet fits {suggestedLayout.tagsPerSheet} tags instead of {displayCandidate ? displayCandidate.totalTagsPerSheet : 0}, and waste drops to {suggestedLayout.wastePct.toFixed(1)}%.
