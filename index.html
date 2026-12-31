@@ -9,7 +9,7 @@
 <link rel="manifest" href="lib/app/manifest.json" />
 <link rel="icon" href="lib/app/icon-192.png" />
 <link rel="apple-touch-icon" href="lib/app/icon-180.png" />
-<link rel="stylesheet" href="styles.css?v=2.9.2" />
+<link rel="stylesheet" href="styles.css?v=2.9.3" />
 <script>
 // Chrome offers installing before the app has loaded, so keep the offer for the Install button.
 window.addEventListener("beforeinstallprompt", function(e) {
@@ -45,15 +45,15 @@ window.addEventListener("beforeinstallprompt", function(e) {
 
 <script src="engine/optimizer.js?v=2.4.0"></script>
 <script src="engine/productionAnalyzer.js?v=2.4.0"></script>
-<script src="engine/layoutOptimizer.js?v=2.9.2"></script>
+<script src="engine/layoutOptimizer.js?v=2.9.3"></script>
 
 <script src="engine/wasteEngine.js?v=2.4.0"></script>
 <script src="engine/costingEngine.js?v=2.5.0"></script>
-<script src="engine/multiTagEngine.js?v=2.9.2"></script>
-<script src="engine/tagShape.js?v=2.9.2"></script>
-<script src="engine/sizeReader.js?v=2.9.2"></script>
-<script src="engine/layoutPdf.js?v=2.9.2"></script>
-<script src="engine/orderSet.js?v=2.9.2"></script>
+<script src="engine/multiTagEngine.js?v=2.9.3"></script>
+<script src="engine/tagShape.js?v=2.9.3"></script>
+<script src="engine/sizeReader.js?v=2.9.3"></script>
+<script src="engine/layoutPdf.js?v=2.9.3"></script>
+<script src="engine/orderSet.js?v=2.9.3"></script>
 <script src="engine/layoutRegressionTests.js?v=2.4.0"></script>
 
 <script type="text/babel" data-presets="react">
@@ -3749,16 +3749,14 @@ function TagCostingCalculator() {
                   var pairs = setJob.result.candidate && setJob.result.candidate.blocks
                     ? setJob.result.candidate.blocks.filter(function(b) { return b.sharedCut && b.slots > 1; }).length : 0;
                   var text = pairs > 0 ? "Common cut in small groups only: " + pairs + " group" + (pairs === 1 ? "" : "s") + " of 2 or 4 tags share cut lines per die, easy to separate and pack."
-                      + (hasShape ? " Round and curved pieces keep a gap all round." : "")
                     : "No common cut: every tag is cut on its own.";
                   return <div className="tc-auto-note lp-cut-note" role="note"><Scissors /> {text}</div>;
                 })()}
                 {displayCandidate && !displayCandidate.isMultiTag && (function() {
                   var sm = displayCandidate.optimization && displayCandidate.optimization.smartCut;
-                  var gapMm = Math.round((calc ? calc.overlapIn : mm2in(AUTO_OVERLAP_MM)) * 2 * 25.4 * 10) / 10;
                   var text = isFlash ? "Flash cut: tags are cut edge to edge."
-                    : sm ? "Common cut used: some neighbouring tags share one cut line (" + ((sm.gapsRemovedL || 0) + (sm.gapsRemovedW || 0)) + " gaps removed per piece)."
-                    : "No common cut: every tag is cut on its own, " + gapMm + " mm gap between tags.";
+                    : sm ? "Common cut in small groups only: pairs of tags share a cut line, easy to separate and pack."
+                    : "No common cut: every tag is cut on its own.";
                   return <div className="tc-auto-note lp-cut-note" role="note"><Scissors /> {text}</div>;
                 })()}
 
@@ -3840,8 +3838,8 @@ function TagCostingCalculator() {
                     {activeShape
                       ? "Shaped tag: die punch only. Tags may be turned 180° to fit more on each piece."
                       : isFlash
-                      ? "Square corners, no gap between tags, no die." + (isOwner ? " " + inr(rates.flashCut) + " per started 1,000 sheets instead of die charges." : "")
-                      : "Normal die. If a few gaps between tags are removed to fit an extra row/column, the layout shows it."}
+                      ? "Square corners, cut edge to edge, no die." + (isOwner ? " " + inr(rates.flashCut) + " per started 1,000 sheets instead of die charges." : "")
+                      : "Normal die. Pairs of tags may share a cut line to fit more; the layout shows it."}
                   </span>}
                 </Field>
               ) : jobMode === "set" ? null : (
@@ -3966,13 +3964,9 @@ function TagCostingCalculator() {
               {isOwner && (<>
                 {calc && !calc.isMultiTag && <div className="tc-auto-note db-fine"><Info /> Orientation auto-selected: <strong>{calc.isRotated ? "tag rotated 90deg" : "tag as entered"}</strong> - whichever uses fewer sheets for this job.</div>}
                 {calc && calc.isMultiTag && <div className="tc-auto-note db-fine"><Info /> Combo Die formation auto-optimized: <strong>{calc.formationLabel || "Optimal Block Packing"}</strong> ({calc.totalSlots} cavities across {calc.itemizedTags ? calc.itemizedTags.length : 0} tags).</div>}
-                <div className="tc-row db-fine">
-                  <Field label="Inside margin" hint="Minimum spacing kept around tags"><NumberInput value={insideMarginMM} onChange={setInsideMarginMM} min={0} suffix="mm/side" /></Field>
-                </div>
                 {!isFlash && displayCandidate && displayCandidate.optimization && displayCandidate.optimization.smartCut && (function() {
                   var sm = displayCandidate.optimization.smartCut;
-                  var gaps = (sm.gapsRemovedL || 0) + (sm.gapsRemovedW || 0);
-                  return <div className="tc-auto-note" style={{ color: "#ffc247" }}><Scissors /> Smart common cut: removed <strong>{gaps} gap{gaps === 1 ? "" : "s"}</strong> between same tags per piece to fit <strong>+{sm.extraTags} tags/piece</strong> ({sm.baseRows} × {sm.baseCols} → {displayCandidate.tagsRows} × {displayCandidate.tagsCols}).</div>;
+                  return <div className="tc-auto-note" style={{ color: "#ffc247" }}><Scissors /> Common cut in pairs fits <strong>+{sm.extraTags} tags/piece</strong> ({sm.baseRows} × {sm.baseCols} → {displayCandidate.tagsRows} × {displayCandidate.tagsCols}).</div>;
                 })()}
                 {displayCandidate && displayCandidate.isNest && (
                   <div className="tc-auto-note" style={{ color: "#ffc247" }}><Scissors /> Shaped tags nested: <strong>{displayCandidate.nestNote}</strong> to fit <strong>+{displayCandidate.optimization.nest.extraTags} tags/piece</strong> ({displayCandidate.optimization.nest.gridTags} → {displayCandidate.tagsPerPieceNominal}) compared with a plain grid.</div>
@@ -4183,7 +4177,7 @@ function TagCostingCalculator() {
                     <button className={"tc-assump-toggle" + (showAssumptions ? " open" : "")} onClick={function() { setShowAssumptions(function(s) { return !s; }); }}><ChevronDown /> {showAssumptions ? "Hide" : "Show"} assumptions used in this calculation</button>
                     {showAssumptions && (<ul className="tc-assumptions">
                       <li>The full sheet is cut into {num(calc.n,0)} x {num(calc.m,0)} = {num(calc.autoPiecesPerSheet,0)} equal pieces ({num(calc.pieceL)}" x {num(calc.pieceW)}" each) sized to fit the {printMethod} machine's max feed.</li>
-                      <li>Each piece is then packed with tags (with a {num(AUTO_OVERLAP_MM * 2, 0)} mm gap between tags): {num(calc.tagsRows,0)} x {num(calc.tagsCols,0)} = {num(calc.tagsPerPieceNominal,0)} tags/piece, {num(calc.totalTagsPerSheet,0)} tags/sheet total.</li>
+                      <li>Each piece is then packed with tags : {num(calc.tagsRows,0)} x {num(calc.tagsCols,0)} = {num(calc.tagsPerPieceNominal,0)} tags/piece, {num(calc.totalTagsPerSheet,0)} tags/sheet total.</li>
                       <li>The leftover space becomes the inlap/margin around the tags - at least the minimum {num(insideMarginMM,1)}mm/side you set.</li>
                       <li>Printing, lamination and die-punching costs are counted per piece, not per tag or per sheet.</li>
                       <li>Slab rounding: up to 200 pieces over a 1,000 mark still count as that slab; 201+ rolls to the next.</li>
