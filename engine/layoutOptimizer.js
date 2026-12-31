@@ -17,12 +17,20 @@ function smartCutAxis(usable, tag, overlap) {
   if (o <= 0) return { count: base, base: base, removed: 0 };
   var maxCount = Math.floor(usable / tag + 1e-9);
   if (maxCount <= base) return { count: base, base: base, removed: 0 };
-  var gapsKept = Math.floor((usable - maxCount * tag) / (2 * o) + 1e-9);
-  gapsKept = Math.max(0, Math.min(maxCount - 1, gapsKept));
-  return { count: maxCount, base: base, removed: (maxCount - 1) - gapsKept };
+  // Common cut only inside pairs (tags 1-2, 3-4 ...): a pair of pairs on the other
+  // axis makes a 2 x 2 block. Gaps between pairs stay, so the sheet can be packed by
+  // hand in bunches. Take the most tags that fit with that rule.
+  for (var n = maxCount; n > base; n--) {
+    var kept = Math.floor((usable - n * tag) / (2 * o) + 1e-9);
+    kept = Math.max(0, Math.min(n - 1, kept));
+    var removed = (n - 1) - kept;
+    if (removed <= Math.floor(n / 2)) return { count: n, base: base, removed: removed };
+  }
+  return { count: base, base: base, removed: 0 };
 }
 
-// Which gaps are removed: pair neighbours first (gaps 0, 2, 4 ...), then the rest (1, 3, 5 ...).
+// Which gaps are removed: pair neighbours (gaps 0, 2, 4 ...). smartCutAxis never asks
+// for more, so the gaps between pairs (1, 3, 5 ...) stay.
 function smartGapIsRemoved(gapIndex, count, removed) {
   if (!(removed > 0)) return false;
   var evenGaps = Math.ceil((count - 1) / 2); // gaps 0, 2, 4, ...
