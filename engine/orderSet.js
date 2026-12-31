@@ -76,7 +76,21 @@ function findOrderPieces(tags, sizeLabels, imgW, imgH) {
 }
 
 // Cost one piece alone on its paper. Returns { candidates, candidate, cost }.
+// A tag whose outline mostly follows its box (a notch or slot cut in) can share a
+// cut line with its neighbour; a round or a curved tag keeps a gap all round.
+function straightEdged(shape) {
+  return !shape || shape.isRect || (shape.fill || 0) >= 0.9;
+}
+
+// A piece's own quantity (e.g. 4,000 rounds in an order of 10,000), or the order's.
+function pieceQty(p, base) { return p.qty > 0 ? p.qty : base.orderQty; }
+function pieceBase(p, base) {
+  if (!(p.qty > 0) || p.qty === base.orderQty) return base;
+  return Object.assign({}, base, { orderQty: p.qty, productionQty: p.qty + Math.floor(p.qty / 5000) * 200 });
+}
+
 function costOrderPieceAlone(piece, paper, base, geo) {
+  base = pieceBase(piece, base);
   var params = Object.assign({}, base, piece.print || {}, {
     sheetRate: paper.rate,
     tagShape: piece.shape && !piece.shape.isRect ? piece.shape : null,
@@ -96,12 +110,12 @@ function costOrderPieceAlone(piece, paper, base, geo) {
 function costOrderPiecesCombo(pieces, paper, base, geo) {
   var print = pieces[0].print || {};
   var params = Object.assign({}, base, print, { sheetRate: paper.rate, tagShape: null, flashCut: false });
-  var list = pieces.map(function(p, i) { return { id: "s" + i, name: p.name, l: p.l, w: p.w, qty: base.orderQty, crease: !!p.crease, shape: p.shape && !p.shape.isRect ? p.shape : null, noShare: !!(p.shape && !p.shape.isRect) }; });
+  var list = pieces.map(function(p, i) { return { id: "s" + i, name: p.name, l: p.l, w: p.w, qty: pieceQty(p, base), crease: !!p.crease, shape: p.shape && !p.shape.isRect ? p.shape : null, noShare: !straightEdged(p.shape) }; });
   var fOff = params.printMethod === "offset" ? geo.feedOffset : [0, 0];
   var fHand = params.printMethod === "hand" ? geo.feedHand : [0, 0];
-  // Two tags of the same rectangular piece may share one cut line (a pair), never
-  // longer runs: punched sheets are separated and packed by hand. A shaped piece
-  // (round, notched) keeps a gap all round. With and without pairs are tried; the cheaper is kept.
+  // Tags of the same piece may share cut lines in small groups (2 or a 2 x 2 block), never
+  // long runs: punched sheets are separated and packed by hand. A round or curved piece
+  // keeps a gap all round. With and without common cut are tried; the cheaper is kept.
   var best = null;
   [false, true].forEach(function(shared) {
     var cands = generateMultiTagLayouts(paper.l, paper.w, list, geo.overlapIn, geo.marginIn, fOff, fHand, {

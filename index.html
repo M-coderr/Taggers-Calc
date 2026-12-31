@@ -9,7 +9,7 @@
 <link rel="manifest" href="lib/app/manifest.json" />
 <link rel="icon" href="lib/app/icon-192.png" />
 <link rel="apple-touch-icon" href="lib/app/icon-180.png" />
-<link rel="stylesheet" href="styles.css?v=2.7.5" />
+<link rel="stylesheet" href="styles.css?v=2.7.7" />
 <script>
 // Chrome offers installing before the app has loaded, so keep the offer for the Install button.
 window.addEventListener("beforeinstallprompt", function(e) {
@@ -45,15 +45,15 @@ window.addEventListener("beforeinstallprompt", function(e) {
 
 <script src="engine/optimizer.js?v=2.4.0"></script>
 <script src="engine/productionAnalyzer.js?v=2.4.0"></script>
-<script src="engine/layoutOptimizer.js?v=2.7.5"></script>
+<script src="engine/layoutOptimizer.js?v=2.7.7"></script>
 
 <script src="engine/wasteEngine.js?v=2.4.0"></script>
 <script src="engine/costingEngine.js?v=2.5.0"></script>
-<script src="engine/multiTagEngine.js?v=2.7.5"></script>
-<script src="engine/tagShape.js?v=2.7.5"></script>
-<script src="engine/sizeReader.js?v=2.7.5"></script>
-<script src="engine/layoutPdf.js?v=2.7.5"></script>
-<script src="engine/orderSet.js?v=2.7.5"></script>
+<script src="engine/multiTagEngine.js?v=2.7.7"></script>
+<script src="engine/tagShape.js?v=2.7.7"></script>
+<script src="engine/sizeReader.js?v=2.7.7"></script>
+<script src="engine/layoutPdf.js?v=2.7.7"></script>
+<script src="engine/orderSet.js?v=2.7.7"></script>
 <script src="engine/layoutRegressionTests.js?v=2.4.0"></script>
 
 <script type="text/babel" data-presets="react">
@@ -1652,7 +1652,7 @@ function Field(props) {
 function NumberInput(props) {
   return (
     <div className="tc-numwrap">
-      <input type="number" className="tc-input" value={props.value} min={props.min || 0} step={props.step || "any"}
+      <input type="number" className="tc-input" value={props.value} min={props.min || 0} step={props.step || "any"} placeholder={props.placeholder}
         onChange={function(e) { props.onChange(e.target.value === "" ? "" : Number(e.target.value)); }} />
       {props.suffix && <span className="tc-suffix">{props.suffix}</span>}
     </div>
@@ -1852,6 +1852,8 @@ function TagShapeField(props) {
 // Order set: 2-3 tag pieces in one order, the same quantity each. Pieces come from
 // an artwork (back sides and mock-ups left out) or are typed in.
 var SET_MAX = 6;
+// Gap between tags on a die, set by Coster (not by the user): 3 mm, 1.5 mm each side.
+var AUTO_OVERLAP_MM = 1.5;
 var SET_COLORS = ["#e53935", "#1e88e5", "#43a047", "#8e24aa", "#f4511e", "#00897b"];
 function OrderSetField(props) {
   var pieces = props.pieces, setPieces = props.setPieces;
@@ -2000,11 +2002,12 @@ function OrderSetField(props) {
                 </select>
               </label>
             </div>
+            <Field label="Quantity of this piece"><NumberInput value={p.qty || ""} onChange={function(v) { update(i, { qty: v }); }} placeholder="Same as order" /></Field>
             <Toggle checked={!!p.crease} onChange={function(v) { update(i, { crease: v }); }} onLabel="Folding tag: crease line in the middle" offLabel="Flat tag, no fold" />
           </div>
         );
       })}
-      <span className="tc-field-hint">Every piece is made in the order quantity below. Pieces on the same paper share one die when that is cheaper.</span>
+      <span className="tc-field-hint">Every piece is made in the order quantity below, unless you give it its own quantity. Pieces on the same paper share one die when that is cheaper.</span>
     </div>
   );
 }
@@ -2518,7 +2521,7 @@ function TagCostingCalculator() {
     if (best.wastePct < 10) return null;
 
     try {
-      var oIn = isFlash ? 0 : mm2in(Number(cuttingOverlapMM) || 0);
+      var oIn = isFlash ? 0 : mm2in(AUTO_OVERLAP_MM);
       var mIn = mm2in(Number(insideMarginMM) || 0);
       var fOff = printMethod === 'offset' ? [Number(feedOffsetL) || 0, Number(feedOffsetW) || 0] : [0, 0];
       var fHand = printMethod === 'hand' ? [Number(feedHandL) || 0, Number(feedHandW) || 0] : [0, 0];
@@ -2567,7 +2570,7 @@ function TagCostingCalculator() {
 
   // Full cost of one layout candidate, for the quote and for the cost table columns.
   function costForCandidate(cand) {
-    var oIn = mm2in(Number(cuttingOverlapMM) || 0);
+    var oIn = mm2in(AUTO_OVERLAP_MM);
     var mIn = mm2in(Number(insideMarginMM) || 0);
     if (jobMode === "multi") {
       return computeMultiTagCosts(cand, multiTags, {
@@ -2604,7 +2607,7 @@ function TagCostingCalculator() {
   var defaultSetPaper = !isOwner && selectedSheetId ? "cat:" + selectedSheetId : (isOwner ? "main" : "");
 
   function runOrderSet() {
-    var oIn = mm2in(Number(cuttingOverlapMM) || 0);
+    var oIn = mm2in(AUTO_OVERLAP_MM);
     var mIn = mm2in(Number(insideMarginMM) || 0);
     var base = buildSingleCostParams(oIn, mIn);
     base.flashCut = false; base.tagShape = null;
@@ -2612,7 +2615,7 @@ function TagCostingCalculator() {
       var print = {};
       if (p.lam === "on") print.lamination = true;
       if (p.lam === "off") print.lamination = false;
-      return { name: p.name, l: Number(p.l) || 0, w: Number(p.w) || 0, shape: p.shape && !p.shape.isRect ? p.shape : null, crease: !!p.crease, paperKey: p.paperKey || defaultSetPaper, print: print };
+      return { name: p.name, l: Number(p.l) || 0, w: Number(p.w) || 0, shape: p.shape && !p.shape.isRect ? p.shape : null, crease: !!p.crease, qty: Number(p.qty) || 0, paperKey: p.paperKey || defaultSetPaper, print: print };
     });
     try {
       return costOrderSet(pcs, setPapers.map, base, {
@@ -2633,7 +2636,7 @@ function TagCostingCalculator() {
   function runCalculation(chosenIdx) {
     if (!isOwner && !selectedSheet) return { candidates: [], calcResult: null };
     try {
-      var oIn = mm2in(Number(cuttingOverlapMM) || 0);
+      var oIn = mm2in(AUTO_OVERLAP_MM);
       var mIn = mm2in(Number(insideMarginMM) || 0);
       var fOff = printMethod === 'offset' ? [Number(feedOffsetL) || 0, Number(feedOffsetW) || 0] : [0, 0];
       var fHand = printMethod === 'hand' ? [Number(feedHandL) || 0, Number(feedHandW) || 0] : [0, 0];
@@ -2794,7 +2797,7 @@ function TagCostingCalculator() {
       setTimeout(function() {
         var shell = document.querySelector(".cad-canvas-center .lp-shell") || document.querySelector(".lp-shell");
         var j = setResult.jobs[i];
-        var note = "Job " + (i + 1) + " of " + setResult.jobs.length + ": " + (j.kind === "combo" ? "shared die for " : "own die for ") + j.pieces.map(function(p) { return p.name + " " + p.l + " × " + p.w + '"'; }).join(" + ") + ", " + num(setResult.qty, 0) + " each.";
+        var note = "Job " + (i + 1) + " of " + setResult.jobs.length + ": " + (j.kind === "combo" ? "shared die for " : "own die for ") + j.pieces.map(function(p) { return p.name + " " + p.l + " × " + p.w + '"' + (p.qty > 0 && p.qty !== setResult.qty ? " (" + num(p.qty, 0) + " pcs)" : ""); }).join(" + ") + ", " + num(setResult.qty, 0) + " each" + (j.pieces.some(function(p) { return p.qty > 0 && p.qty !== setResult.qty; }) ? " unless shown." : ".");
         if (!shell) { step(i + 1); return; }
         drawLayoutPage(shell, note, "Job " + (i + 1) + ": " + j.paper.label).then(function(cv) { pages.push(cv); step(i + 1); }, function() { step(i + 1); });
       }, 450);
@@ -2802,7 +2805,7 @@ function TagCostingCalculator() {
     step(0);
   }
   function orderSetPieceText() {
-    return orderPieces.map(function(p) { return p.name + ": " + p.l + "x" + p.w + '"' + (p.shape && !p.shape.isRect ? " shaped" : ""); }).join(", ");
+    return orderPieces.map(function(p) { return p.name + ": " + p.l + "x" + p.w + '"' + (p.shape && !p.shape.isRect ? " shaped" : "") + (Number(p.qty) > 0 && Number(p.qty) !== Number(orderQty) ? " x " + num(Number(p.qty), 0) + " pcs" : ""); }).join(", ");
   }
   // A small picture of the artwork, kept with the quote.
   function orderSetThumb() {
@@ -3204,7 +3207,7 @@ function TagCostingCalculator() {
     if (!isOwner && !selectedSheet) return;
     var timer = setTimeout(function() {
       try {
-        var oIn = mm2in(Number(cuttingOverlapMM) || 0);
+        var oIn = mm2in(AUTO_OVERLAP_MM);
         var mIn = mm2in(Number(insideMarginMM) || 0);
         var fOff = printMethod === 'offset' ? [Number(feedOffsetL) || 0, Number(feedOffsetW) || 0] : [0, 0];
         var fHand = printMethod === 'hand' ? [Number(feedHandL) || 0, Number(feedHandW) || 0] : [0, 0];
@@ -3595,7 +3598,7 @@ function TagCostingCalculator() {
                     cornerTagL={displayCandidate && displayCandidate.optimization ? (displayCandidate.optimization.cornerTagL || 0) : 0}
                     cornerTagW={displayCandidate && displayCandidate.optimization ? (displayCandidate.optimization.cornerTagW || 0) : 0}
                     reclaimStrategy={displayCandidate && displayCandidate.optimization ? displayCandidate.optimization.reclaimStrategy : 'strip'}
-                    overlap={calc ? calc.overlapIn : (isFlash ? 0 : mm2in(cuttingOverlapMM || 0))}
+                    overlap={calc ? calc.overlapIn : (isFlash ? 0 : mm2in(AUTO_OVERLAP_MM))}
                     margin={calc ? calc.marginIn : mm2in(insideMarginMM || 0)}
                     tagRotated={displayCandidate && displayCandidate.optimization ? displayCandidate.optimization.isTagRotated : false}
                     orientation={(displayCandidate && displayCandidate.isRotated) ? "Tag rotated 90deg" : "Tag as entered"}
@@ -3613,14 +3616,14 @@ function TagCostingCalculator() {
                   var hasShape = setJob.result.list.some(function(t) { return t.shape; });
                   var pairs = setJob.result.candidate && setJob.result.candidate.blocks
                     ? setJob.result.candidate.blocks.filter(function(b) { return b.sharedCut && b.slots > 1; }).length : 0;
-                  var text = pairs > 0 ? "Common cut in pairs only: " + pairs + " pair" + (pairs === 1 ? "" : "s") + " of tags share one cut line per die, easy to separate and pack."
-                      + (hasShape ? " Shaped pieces keep a gap all round." : "")
+                  var text = pairs > 0 ? "Common cut in small groups only: " + pairs + " group" + (pairs === 1 ? "" : "s") + " of 2 or 4 tags share cut lines per die, easy to separate and pack."
+                      + (hasShape ? " Round and curved pieces keep a gap all round." : "")
                     : "No common cut: every tag is cut on its own.";
                   return <div className="tc-auto-note lp-cut-note" role="note"><Scissors /> {text}</div>;
                 })()}
                 {displayCandidate && !displayCandidate.isMultiTag && (function() {
                   var sm = displayCandidate.optimization && displayCandidate.optimization.smartCut;
-                  var gapMm = Math.round((calc ? calc.overlapIn : mm2in(cuttingOverlapMM || 0)) * 2 * 25.4 * 10) / 10;
+                  var gapMm = Math.round((calc ? calc.overlapIn : mm2in(AUTO_OVERLAP_MM)) * 2 * 25.4 * 10) / 10;
                   var text = isFlash ? "Flash cut: tags are cut edge to edge."
                     : sm ? "Common cut used: some neighbouring tags share one cut line (" + ((sm.gapsRemovedL || 0) + (sm.gapsRemovedW || 0)) + " gaps removed per piece)."
                     : "No common cut: every tag is cut on its own, " + gapMm + " mm gap between tags.";
@@ -3865,7 +3868,6 @@ function TagCostingCalculator() {
                 {calc && !calc.isMultiTag && <div className="tc-auto-note db-fine"><Info /> Orientation auto-selected: <strong>{calc.isRotated ? "tag rotated 90deg" : "tag as entered"}</strong> - whichever uses fewer sheets for this job.</div>}
                 {calc && calc.isMultiTag && <div className="tc-auto-note db-fine"><Info /> Combo Die formation auto-optimized: <strong>{calc.formationLabel || "Optimal Block Packing"}</strong> ({calc.totalSlots} cavities across {calc.itemizedTags ? calc.itemizedTags.length : 0} tags).</div>}
                 <div className="tc-row db-fine">
-                  {!isFlash && <Field label="Cutting overlap" hint="Added to each side before punching"><NumberInput value={cuttingOverlapMM} onChange={setCuttingOverlapMM} min={0} suffix="mm/side" /></Field>}
                   <Field label="Inside margin" hint="Minimum spacing kept around tags"><NumberInput value={insideMarginMM} onChange={setInsideMarginMM} min={0} suffix="mm/side" /></Field>
                 </div>
                 {!isFlash && displayCandidate && displayCandidate.optimization && displayCandidate.optimization.smartCut && (function() {
@@ -4082,7 +4084,7 @@ function TagCostingCalculator() {
                     <button className={"tc-assump-toggle" + (showAssumptions ? " open" : "")} onClick={function() { setShowAssumptions(function(s) { return !s; }); }}><ChevronDown /> {showAssumptions ? "Hide" : "Show"} assumptions used in this calculation</button>
                     {showAssumptions && (<ul className="tc-assumptions">
                       <li>The full sheet is cut into {num(calc.n,0)} x {num(calc.m,0)} = {num(calc.autoPiecesPerSheet,0)} equal pieces ({num(calc.pieceL)}" x {num(calc.pieceW)}" each) sized to fit the {printMethod} machine's max feed.</li>
-                      <li>Each piece is then packed with tags (each needing {num(cuttingOverlapMM,1)}mm cutting overlap per side): {num(calc.tagsRows,0)} x {num(calc.tagsCols,0)} = {num(calc.tagsPerPieceNominal,0)} tags/piece, {num(calc.totalTagsPerSheet,0)} tags/sheet total.</li>
+                      <li>Each piece is then packed with tags (with a {num(AUTO_OVERLAP_MM * 2, 0)} mm gap between tags): {num(calc.tagsRows,0)} x {num(calc.tagsCols,0)} = {num(calc.tagsPerPieceNominal,0)} tags/piece, {num(calc.totalTagsPerSheet,0)} tags/sheet total.</li>
                       <li>The leftover space becomes the inlap/margin around the tags - at least the minimum {num(insideMarginMM,1)}mm/side you set.</li>
                       <li>Printing, lamination and die-punching costs are counted per piece, not per tag or per sheet.</li>
                       <li>Slab rounding: up to 200 pieces over a 1,000 mark still count as that slab; 201+ rolls to the next.</li>
