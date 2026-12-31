@@ -9,7 +9,7 @@
 <link rel="manifest" href="lib/app/manifest.json" />
 <link rel="icon" href="lib/app/icon-192.png" />
 <link rel="apple-touch-icon" href="lib/app/icon-180.png" />
-<link rel="stylesheet" href="styles.css?v=2.8.5" />
+<link rel="stylesheet" href="styles.css?v=2.8.6" />
 <script>
 // Chrome offers installing before the app has loaded, so keep the offer for the Install button.
 window.addEventListener("beforeinstallprompt", function(e) {
@@ -45,15 +45,15 @@ window.addEventListener("beforeinstallprompt", function(e) {
 
 <script src="engine/optimizer.js?v=2.4.0"></script>
 <script src="engine/productionAnalyzer.js?v=2.4.0"></script>
-<script src="engine/layoutOptimizer.js?v=2.8.5"></script>
+<script src="engine/layoutOptimizer.js?v=2.8.6"></script>
 
 <script src="engine/wasteEngine.js?v=2.4.0"></script>
 <script src="engine/costingEngine.js?v=2.5.0"></script>
-<script src="engine/multiTagEngine.js?v=2.8.5"></script>
-<script src="engine/tagShape.js?v=2.8.5"></script>
-<script src="engine/sizeReader.js?v=2.8.5"></script>
-<script src="engine/layoutPdf.js?v=2.8.5"></script>
-<script src="engine/orderSet.js?v=2.8.5"></script>
+<script src="engine/multiTagEngine.js?v=2.8.6"></script>
+<script src="engine/tagShape.js?v=2.8.6"></script>
+<script src="engine/sizeReader.js?v=2.8.6"></script>
+<script src="engine/layoutPdf.js?v=2.8.6"></script>
+<script src="engine/orderSet.js?v=2.8.6"></script>
 <script src="engine/layoutRegressionTests.js?v=2.4.0"></script>
 
 <script type="text/babel" data-presets="react">
@@ -1851,6 +1851,59 @@ function TagShapeField(props) {
 
 // Order set: 2-3 tag pieces in one order, the same quantity each. Pieces come from
 // an artwork (back sides and mock-ups left out) or are typed in.
+// A list picker in Coster's own style, in place of the phone's white select popup.
+// options: [{ value, label, sub }]. Opens as a panel over the screen; type to filter
+// when the list is long.
+function Picker(props) {
+  var open_state = React.useState(false), open = open_state[0], setOpen = open_state[1];
+  var q_state = React.useState(""), q = q_state[0], setQ = q_state[1];
+  var btnRef = React.useRef(null), listRef = React.useRef(null);
+  var opts = props.options || [];
+  var cur = opts.find(function(o) { return String(o.value) === String(props.value); });
+  var shown = q ? opts.filter(function(o) { return (o.label + " " + (o.sub || "")).toLowerCase().indexOf(q.toLowerCase()) >= 0; }) : opts;
+  function close() { setOpen(false); setQ(""); setTimeout(function() { btnRef.current && btnRef.current.focus(); }, 0); }
+  function pick(v) { props.onChange(v); close(); }
+  React.useEffect(function() {
+    if (!open) return;
+    function onKey(e) { if (e.key === "Escape") close(); }
+    document.addEventListener("keydown", onKey);
+    var el = listRef.current && listRef.current.querySelector("[aria-selected=true]") || (listRef.current && listRef.current.querySelector("button"));
+    if (el && opts.length <= 8) el.focus();
+    return function() { document.removeEventListener("keydown", onKey); };
+  }, [open]);
+  return (
+    <>
+      <button type="button" ref={btnRef} className={"tc-agent-select tc-picker-btn" + (cur ? "" : " tc-picker-empty")} aria-haspopup="listbox" aria-expanded={open} onClick={function() { setOpen(true); }}>
+        <span>{cur ? cur.label : props.placeholder}</span><ChevronDown size={16} />
+      </button>
+      {open && (
+        <div className="tc-picker-back" onClick={close}>
+          <div className="tc-picker" role="dialog" aria-modal="true" aria-label={props.title || props.placeholder} onClick={function(e) { e.stopPropagation(); }}>
+            <div className="tc-picker-head">
+              <strong>{props.title || props.placeholder}</strong>
+              <button type="button" className="tc-picker-x" onClick={close} aria-label="Close"><X size={18} /></button>
+            </div>
+            {opts.length > 8 && <input className="tc-input tc-picker-search" type="search" placeholder="Type to find…" value={q} onChange={function(e) { setQ(e.target.value); }} autoFocus aria-label="Find in list" />}
+            <div className="tc-picker-list" role="listbox" ref={listRef}>
+              {shown.map(function(o) {
+                var on = String(o.value) === String(props.value);
+                return (
+                  <button type="button" key={o.value} data-value={o.value} role="option" aria-selected={on} className={"tc-picker-opt" + (on ? " tc-picker-on" : "")} onClick={function() { pick(o.value); }}>
+                    <span className="tc-picker-label">{o.label}</span>
+                    {o.sub && <span className="tc-picker-sub">{o.sub}</span>}
+                    {on && <Check size={18} />}
+                  </button>
+                );
+              })}
+              {!shown.length && <div className="tc-field-hint" style={{ padding: 12 }}>Nothing matches.</div>}
+            </div>
+          </div>
+        </div>
+      )}
+    </>
+  );
+}
+
 var SET_MAX = 6;
 // Gap between tags on a die, set by Coster (not by the user): 3 mm, 1.5 mm each side.
 var AUTO_OVERLAP_MM = 1.5;
@@ -1988,10 +2041,8 @@ function OrderSetField(props) {
             {p.sizeNote === "check" && <span className="tc-field-hint tc-shape-err">Size read from the artwork, but the drawing's proportions differ. Check it.</span>}
             {p.sizeNote === "none" && <span className="tc-field-hint tc-shape-err">No size found for this piece. Type it in.</span>}
             {!props.single && <label className="tc-field"><span className="tc-field-label">Paper</span>
-                <select className="tc-agent-select" value={p.paperKey} onChange={function(e) { update(i, { paperKey: e.target.value }); }}>
-                  <option value="">Same sheet</option>
-                  {paperOpts.map(function(o) { return <option key={o.key} value={o.key}>{o.label}</option>; })}
-                </select>
+                <Picker value={p.paperKey} title={"Paper for " + p.name} placeholder="Same sheet" onChange={function(v) { update(i, { paperKey: v }); }}
+                  options={[{ value: "", label: "Same sheet" }].concat(paperOpts.map(function(o) { return { value: o.key, label: o.label }; }))} />
               </label>}
             {!props.single && <Field label="Quantity of this piece"><NumberInput value={p.qty || ""} onChange={function(v) { update(i, { qty: v }); }} placeholder="Same as order" /></Field>}
             <Toggle checked={!!p.crease} onChange={function(v) { update(i, { crease: v }); }} onLabel="Folding tag: crease line in the middle" offLabel="Flat tag, no fold" />
@@ -3684,10 +3735,10 @@ function TagCostingCalculator() {
                   <div className="tc-field-hint" style={{ marginTop: 10, fontStyle: "italic" }}>Loading catalogue...</div>
                 ) : sheetCatalogue.length > 0 ? (
                   <Field label="Load from catalogue (optional)" hint={phone ? undefined : "Fills the fields below - still editable after"}>
-                    <select className="tc-agent-select" defaultValue="" onChange={function(e) { var val = e.target.value; if (!val) return; var s = sheetCatalogue.find(function(x) { return String(x.id) === String(val); }); if (s) { setSheetL(Number(s.l)); setSheetW(Number(s.w)); setSheetRate(Number(s.rate)); } }}>
-                      <option value="">Select a catalogue sheet...</option>
-                      {sheetCatalogue.map(function(s) { return <option key={s.id} value={s.id}>{s.number}</option>; })}
-                    </select>
+                    <Picker title="Catalogue sheet" placeholder="Select a catalogue sheet…"
+                      value={(sheetCatalogue.find(function(x) { return Number(x.l) === Number(sheetL) && Number(x.w) === Number(sheetW) && Number(x.rate) === Number(sheetRate); }) || {}).id || ""}
+                      onChange={function(val) { var s = sheetCatalogue.find(function(x) { return String(x.id) === String(val); }); if (s) { setSheetL(Number(s.l)); setSheetW(Number(s.w)); setSheetRate(Number(s.rate)); } }}
+                      options={sheetCatalogue.map(function(s) { return { value: s.id, label: String(s.number), sub: s.l + " × " + s.w + '"  ·  ' + inr(Number(s.rate) || 0) }; })} />
                   </Field>
                 ) : (
                   <div className="tc-field-hint" style={{ marginTop: 10, fontStyle: "italic" }}>No catalogue sheets yet. Add them on the Sheet Catalogue page.</div>
@@ -3704,10 +3755,8 @@ function TagCostingCalculator() {
                   <div className="tc-agent-empty">No sheets in catalogue yet - ask the owner to add sheets in Owner mode.</div>
                 ) : (
                   <Field label="Sheet number">
-                    <select className="tc-agent-select" value={selectedSheetId} onChange={function(e) { setSelectedSheetId(e.target.value); }}>
-                      <option value="">Select sheet number...</option>
-                      {sheetCatalogue.map(function(s) { return <option key={s.id} value={s.id}>{s.number}</option>; })}
-                    </select>
+                    <Picker title="Sheet number" placeholder="Select sheet number…" value={selectedSheetId} onChange={setSelectedSheetId}
+                      options={sheetCatalogue.map(function(s) { return { value: s.id, label: String(s.number), sub: s.l + " × " + s.w + '"' }; })} />
                     {selectedSheet && <span className="tc-field-hint">Size: {selectedSheet.l}" x {selectedSheet.w}"</span>}
                   </Field>
                 )}
