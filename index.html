@@ -9,7 +9,7 @@
 <link rel="manifest" href="lib/app/manifest.json" />
 <link rel="icon" href="lib/app/icon-192.png" />
 <link rel="apple-touch-icon" href="lib/app/icon-180.png" />
-<link rel="stylesheet" href="styles.css?v=2.9.6" />
+<link rel="stylesheet" href="styles.css?v=2.9.7" />
 <script>
 // Chrome offers installing before the app has loaded, so keep the offer for the Install button.
 window.addEventListener("beforeinstallprompt", function(e) {
@@ -45,15 +45,15 @@ window.addEventListener("beforeinstallprompt", function(e) {
 
 <script src="engine/optimizer.js?v=2.4.0"></script>
 <script src="engine/productionAnalyzer.js?v=2.4.0"></script>
-<script src="engine/layoutOptimizer.js?v=2.9.6"></script>
+<script src="engine/layoutOptimizer.js?v=2.9.7"></script>
 
 <script src="engine/wasteEngine.js?v=2.4.0"></script>
 <script src="engine/costingEngine.js?v=2.5.0"></script>
-<script src="engine/multiTagEngine.js?v=2.9.6"></script>
-<script src="engine/tagShape.js?v=2.9.6"></script>
-<script src="engine/sizeReader.js?v=2.9.6"></script>
-<script src="engine/layoutPdf.js?v=2.9.6"></script>
-<script src="engine/orderSet.js?v=2.9.6"></script>
+<script src="engine/multiTagEngine.js?v=2.9.7"></script>
+<script src="engine/tagShape.js?v=2.9.7"></script>
+<script src="engine/sizeReader.js?v=2.9.7"></script>
+<script src="engine/layoutPdf.js?v=2.9.7"></script>
+<script src="engine/orderSet.js?v=2.9.7"></script>
 <script src="engine/layoutRegressionTests.js?v=2.4.0"></script>
 
 <script type="text/babel" data-presets="react">
@@ -2589,6 +2589,9 @@ function TagCostingCalculator() {
   var effectiveMarginPct = isOwner ? marginPct : (session && session.margin != null ? session.margin : 0);
   var effectiveMarginMode = isOwner ? marginMode : "markup";
   var selectedSheet = sheetCatalogue.find(function(s) { return String(s.id) === String(selectedSheetId); });
+  // An agent may also type a sheet of their own: size and rate.
+  var customSheet = !isOwner && selectedSheetId === "custom";
+  var agentSheetOk = isOwner || !!selectedSheet || (customSheet && Number(sheetL) > 0 && Number(sheetW) > 0 && Number(sheetRate) > 0);
   useEffect(function() {
     if (!isOwner && selectedSheet) { setSheetL(Number(selectedSheet.l)); setSheetW(Number(selectedSheet.w)); setSheetRate(Number(selectedSheet.rate)); }
   }, [isOwner, selectedSheetId, selectedSheet && selectedSheet.l, selectedSheet && selectedSheet.w, selectedSheet && selectedSheet.rate]);
@@ -2692,17 +2695,17 @@ function TagCostingCalculator() {
   }, [orderPieces, wantMode]);
   var setPapers = useMemo(function() {
     var map = {}, opts = [];
-    if (isOwner && Number(sheetL) > 0 && Number(sheetW) > 0) {
-      map.main = { l: Number(sheetL), w: Number(sheetW), rate: Number(sheetRate) || 0, label: sheetL + '" × ' + sheetW + '"' };
-      opts.push({ key: "main", label: "Sheet above (" + sheetL + " × " + sheetW + '")' });
+    if ((isOwner || (customSheet && Number(sheetRate) > 0)) && Number(sheetL) > 0 && Number(sheetW) > 0) {
+      map.main = { l: Number(sheetL), w: Number(sheetW), rate: Number(sheetRate) || 0, label: (isOwner ? "" : "Custom ") + sheetL + '" × ' + sheetW + '"' };
+      opts.push({ key: "main", label: (isOwner ? "Sheet above (" : "Custom sheet (") + sheetL + " × " + sheetW + '")' });
     }
     sheetCatalogue.forEach(function(sc) {
       map["cat:" + sc.id] = { l: Number(sc.l), w: Number(sc.w), rate: Number(sc.rate) || 0, label: String(sc.number) };
       opts.push({ key: "cat:" + sc.id, label: String(sc.number) + (isOwner ? " (" + sc.l + " × " + sc.w + '")' : "") });
     });
     return { map: map, opts: opts };
-  }, [isOwner, sheetL, sheetW, sheetRate, sheetCatalogue]);
-  var defaultSetPaper = !isOwner && selectedSheetId ? "cat:" + selectedSheetId : (isOwner ? "main" : "");
+  }, [isOwner, customSheet, sheetL, sheetW, sheetRate, sheetCatalogue]);
+  var defaultSetPaper = isOwner || customSheet ? "main" : (selectedSheetId ? "cat:" + selectedSheetId : "");
 
   function runOrderSet(list) {
     var oIn = mm2in(AUTO_OVERLAP_MM);
@@ -2740,7 +2743,7 @@ function TagCostingCalculator() {
   }
 
   function runCalculation(chosenIdx) {
-    if (!isOwner && !selectedSheet) return { candidates: [], calcResult: null };
+    if (!agentSheetOk) return { candidates: [], calcResult: null };
     try {
       var oIn = mm2in(AUTO_OVERLAP_MM);
       var mIn = mm2in(Number(insideMarginMM) || 0);
@@ -2845,7 +2848,7 @@ function TagCostingCalculator() {
 
   function handleCalculateQuote() {
     if (jobMode === "set") { handleCalculateSet(); return; }
-    if (!isOwner && !selectedSheet) return;
+    if (!agentSheetOk) return;
     if (Number(sheetL) <= 0 || Number(sheetW) <= 0) return;
     if (jobMode === "single" && (Number(tagL) <= 0 || Number(tagW) <= 0)) return;
     var trim = null;
@@ -2886,7 +2889,7 @@ function TagCostingCalculator() {
         username: session ? session.username : "owner",
         userName: session ? session.name : "Owner",
         userRole: session ? session.role : "OWNER",
-        sheet: selectedSheet ? selectedSheet.number : (sheetL + '" × ' + sheetW + '"'),
+        sheet: selectedSheet ? selectedSheet.number : ((customSheet ? "Custom " : "") + sheetL + '" × ' + sheetW + '"'),
         tagSize: jobMode === "multi"
           ? ("Combo (" + multiTags.map(function(t, ti) {
               var made = (res.calcResult.itemizedTags || []).find(function(it) { return it.tagIndex === ti; });
@@ -3081,7 +3084,7 @@ function TagCostingCalculator() {
     }
     var c = customCalc || calc;
     if (!c) return "";
-    var sheetName = selectedSheet ? selectedSheet.number : (sheetL + '" × ' + sheetW + '"');
+    var sheetName = selectedSheet ? selectedSheet.number : ((customSheet ? "Custom " : "") + sheetL + '" × ' + sheetW + '"');
     var finishes = [];
     if (lamination) finishes.push("Matt Lamination");
     if (foil) finishes.push("Foil Stamping (" + foilL + '"x' + foilW + '")');
@@ -3439,7 +3442,7 @@ function TagCostingCalculator() {
   useEffect(function() {
     if (layoutCandidates && layoutCandidates.length > 0) return;
     if (jobMode === "set") { setPreviewCandidates([]); setPreviewCandidate(null); return; }
-    if (!isOwner && !selectedSheet) return;
+    if (!agentSheetOk) return;
     var timer = setTimeout(function() {
       try {
         var oIn = mm2in(AUTO_OVERLAP_MM);
@@ -3519,12 +3522,12 @@ function TagCostingCalculator() {
   }, [isOwner, hasCalculated, layoutCandidates]);
 
   // An order set takes its paper from each piece, so the sheet above is not needed.
-  var missingInput = !storageReady ? "Loading your rates..." : jobMode !== "set" && !isOwner && !selectedSheet ? "Pick a sheet number to start."
+  var missingInput = !storageReady ? "Loading your rates..." : jobMode !== "set" && !agentSheetOk ? (customSheet ? "Enter the sheet size and rate to start." : "Pick a sheet number to start.")
     : jobMode !== "set" && (Number(sheetL) <= 0 || Number(sheetW) <= 0) ? "Enter the sheet size to start."
     : (jobMode === "single" && (Number(tagL) <= 0 || Number(tagW) <= 0)) ? "Enter the tag size to start."
     : (jobMode === "set" && orderPieces.length === 0) ? "Add the pieces of the order to start."
     : (jobMode === "set" && orderPieces.some(function(p) { return !(Number(p.l) > 0 && Number(p.w) > 0); })) ? "Enter the size of every piece to start."
-    : (jobMode === "set" && !setPapers.map[defaultSetPaper] && orderPieces.some(function(p) { return !p.paperKey; })) ? (isOwner ? "Enter the sheet size to start." : "Pick a sheet number to start.")
+    : (jobMode === "set" && !setPapers.map[defaultSetPaper] && orderPieces.some(function(p) { return !p.paperKey; })) ? (isOwner || customSheet ? "Enter the sheet size and rate to start." : "Pick a sheet number to start.")
     : (jobMode === "set" && orderPieces.some(function(p) { return !setPapers.map[p.paperKey || defaultSetPaper]; })) ? "Pick the paper for every piece to start." : "";
 
   var visibleHistory = quoteHistory;
@@ -3921,15 +3924,25 @@ function TagCostingCalculator() {
               </>) : (<>
                 {sheetsLoading ? (
                   <div className="tc-field-hint" style={{ marginTop: 10, fontStyle: "italic" }}>Loading catalogue...</div>
-                ) : sheetCatalogue.length === 0 ? (
-                  <div className="tc-agent-empty">No sheets in catalogue yet - ask the owner to add sheets in Owner mode.</div>
-                ) : (
+                ) : (<>
                   <Field label="Sheet number">
-                    <Picker title="Sheet number" placeholder="Select sheet number…" value={selectedSheetId} onChange={setSelectedSheetId}
-                      options={sheetCatalogue.map(function(s) { return { value: s.id, label: String(s.number), sub: s.l + " × " + s.w + '"' }; })} />
+                    <Picker title="Sheet number" placeholder="Select sheet number…" value={selectedSheetId}
+                      onChange={function(val) {
+                        // A custom sheet starts empty: catalogue rates stay with the owner.
+                        if (val === "custom" && selectedSheetId !== "custom") { setSheetL(0); setSheetW(0); setSheetRate(0); }
+                        setSelectedSheetId(val);
+                      }}
+                      options={sheetCatalogue.map(function(s) { return { value: s.id, label: String(s.number), sub: s.l + " × " + s.w + '"' }; }).concat([{ value: "custom", label: "Custom sheet", sub: "Type your own size and rate" }])} />
                     {selectedSheet && <span className="tc-field-hint">Size: {selectedSheet.l}" x {selectedSheet.w}"</span>}
                   </Field>
-                )}
+                  {customSheet && (
+                    <div className="tc-row3">
+                      <Field label="Sheet length"><NumberInput value={sheetL} onChange={setSheetL} suffix="in" /></Field>
+                      <Field label="Sheet width"><NumberInput value={sheetW} onChange={setSheetW} suffix="in" /></Field>
+                      <Field label="Sheet rate"><NumberInput value={sheetRate} onChange={setSheetRate} suffix="Rs/sheet" /></Field>
+                    </div>
+                  )}
+                </>)}
               </>)}
               </div>
               <div className={"tc-input-card db-cut-card" + (jobMode === "multi" ? " tc-input-card-wide" : "") + (showAdvancedLayout ? " db-adv-open" : "")}>
