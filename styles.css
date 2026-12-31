@@ -2552,3 +2552,13 @@ html, body {
 .tc-set-job-note { font-size: 13px; color: #b9cdea; }
 @media print { .tc-set-jobs { display: none !important; } }
 .tc-history-thumb { display: block; width: 64px; max-height: 64px; object-fit: contain; background: #fff; margin-bottom: 4px; }
+
+/* Upload artwork: the main way to start a costing. */
+.tc-art-upload {
+  display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%;
+  padding: 14px 16px; margin-bottom: 6px; font: inherit; font-size: 16px; font-weight: 700;
+  color: #10233f; background: var(--stamp, #ffc247); border: 0; border-radius: 6px; cursor: pointer;
+}
+.tc-art-upload:hover { filter: brightness(1.06); }
+.tc-art-upload:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+.tc-add-piece { display: inline-flex; align-items: center; gap: 6px; margin-top: 8px; font: inherit; }

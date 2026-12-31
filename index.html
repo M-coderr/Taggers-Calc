@@ -9,7 +9,7 @@
 <link rel="manifest" href="lib/app/manifest.json" />
 <link rel="icon" href="lib/app/icon-192.png" />
 <link rel="apple-touch-icon" href="lib/app/icon-180.png" />
-<link rel="stylesheet" href="styles.css?v=2.7.9" />
+<link rel="stylesheet" href="styles.css?v=2.8.0" />
 <script>
 // Chrome offers installing before the app has loaded, so keep the offer for the Install button.
 window.addEventListener("beforeinstallprompt", function(e) {
@@ -45,15 +45,15 @@ window.addEventListener("beforeinstallprompt", function(e) {
 
 <script src="engine/optimizer.js?v=2.4.0"></script>
 <script src="engine/productionAnalyzer.js?v=2.4.0"></script>
-<script src="engine/layoutOptimizer.js?v=2.7.9"></script>
+<script src="engine/layoutOptimizer.js?v=2.8.0"></script>
 
 <script src="engine/wasteEngine.js?v=2.4.0"></script>
 <script src="engine/costingEngine.js?v=2.5.0"></script>
-<script src="engine/multiTagEngine.js?v=2.7.9"></script>
-<script src="engine/tagShape.js?v=2.7.9"></script>
-<script src="engine/sizeReader.js?v=2.7.9"></script>
-<script src="engine/layoutPdf.js?v=2.7.9"></script>
-<script src="engine/orderSet.js?v=2.7.9"></script>
+<script src="engine/multiTagEngine.js?v=2.8.0"></script>
+<script src="engine/tagShape.js?v=2.8.0"></script>
+<script src="engine/sizeReader.js?v=2.8.0"></script>
+<script src="engine/layoutPdf.js?v=2.8.0"></script>
+<script src="engine/orderSet.js?v=2.8.0"></script>
 <script src="engine/layoutRegressionTests.js?v=2.4.0"></script>
 
 <script type="text/babel" data-presets="react">
@@ -1862,7 +1862,7 @@ function OrderSetField(props) {
   var inputRef = React.useRef(null);
 
   function newPiece(i, extra) {
-    return Object.assign({ id: "p" + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), name: "Piece " + (i + 1), l: 0, w: 0, shape: null, paperKey: props.defaultPaperKey, lam: "same", group: -1 }, extra || {});
+    return Object.assign({ id: "p" + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), name: "Piece " + (i + 1), l: 0, w: 0, shape: null, paperKey: "", lam: "same", group: -1 }, extra || {});
   }
   function renumber(list) { return list.map(function(p, i) { return /^Piece \d+$/.test(p.name) ? Object.assign({}, p, { name: "Piece " + (i + 1) }) : p; }); }
   function pieceFromGroup(g, gi, i) {
@@ -1941,12 +1941,11 @@ function OrderSetField(props) {
 
   var paperOpts = props.paperOptions || [];
   return (
-    <div className="tc-field tc-set" role="group" aria-label="Order set pieces">
-      <span className="tc-field-label">Pieces in this order</span>
-      <div className="tc-choice-row" style={{ marginBottom: 0 }}>
-        <div className="tc-choice tc-choice-active" onClick={function() { inputRef.current && inputRef.current.click(); }}>{art ? "Change artwork" : "Find pieces in artwork"}</div>
-        <div className={"tc-choice" + (pieces.length >= SET_MAX ? " tc-choice-off" : "")} aria-disabled={pieces.length >= SET_MAX} onClick={function() { if (pieces.length < SET_MAX) setPieces(pieces.concat([newPiece(pieces.length)])); }}>Add piece by hand</div>
-      </div>
+    <div className="tc-field tc-set" role="group" aria-label="Tags in this order">
+      <button type="button" className="tc-art-upload" onClick={function() { inputRef.current && inputRef.current.click(); }}>
+        <ImageIcon size={18} /> {art ? "Upload another artwork" : "Upload artwork"}
+      </button>
+      {!art && <span className="tc-field-hint">Coster finds the tags, reads their sizes and costs the whole order. No artwork? Type the size below.</span>}
       <input ref={inputRef} type="file" accept="image/*,.svg" hidden onChange={onFile} />
       {err && <span className="tc-field-hint tc-shape-err" role="alert">{err}</span>}
       {art && (
@@ -1979,6 +1978,7 @@ function OrderSetField(props) {
               <strong style={{ color: col }}>{p.name}</strong>
               {p.shape && !p.shape.isRect && <span className="tc-set-badge">shaped</span>}
               {pieces.length > 1 && <button type="button" className="tc-multi-tag-del" onClick={function() { remove(i); }} aria-label={"Remove " + p.name}><Trash2 size={14} /></button>}
+              {pieces.length === 1 && (p.l > 0 || p.w > 0 || p.shape) && <button type="button" className="tc-multi-tag-del" onClick={function() { setArt(null); setErr(""); setPieces([newPiece(0)]); }} aria-label="Clear this tag"><X size={14} /></button>}
             </div>
             <div className="tc-row">
               <Field label="Length"><NumberInput value={p.l} onChange={function(v) { update(i, { l: v, sizeNote: null }); }} suffix="in" /></Field>
@@ -1987,10 +1987,10 @@ function OrderSetField(props) {
             {p.sizeNote === "read" && <span className="tc-field-hint tc-shape-ok">Size read from the artwork. Check it.</span>}
             {p.sizeNote === "check" && <span className="tc-field-hint tc-shape-err">Size read from the artwork, but the drawing's proportions differ. Check it.</span>}
             {p.sizeNote === "none" && <span className="tc-field-hint tc-shape-err">No size found for this piece. Type it in.</span>}
-            <div className="tc-row">
+            {!props.single && <div className="tc-row">
               <label className="tc-field"><span className="tc-field-label">Paper</span>
                 <select className="tc-agent-select" value={p.paperKey} onChange={function(e) { update(i, { paperKey: e.target.value }); }}>
-                  <option value="">Pick a sheet</option>
+                  <option value="">Same as Sheet & material</option>
                   {paperOpts.map(function(o) { return <option key={o.key} value={o.key}>{o.label}</option>; })}
                 </select>
               </label>
@@ -2001,13 +2001,14 @@ function OrderSetField(props) {
                   <option value="off">No lamination</option>
                 </select>
               </label>
-            </div>
-            <Field label="Quantity of this piece"><NumberInput value={p.qty || ""} onChange={function(v) { update(i, { qty: v }); }} placeholder="Same as order" /></Field>
+            </div>}
+            {!props.single && <Field label="Quantity of this piece"><NumberInput value={p.qty || ""} onChange={function(v) { update(i, { qty: v }); }} placeholder="Same as order" /></Field>}
             <Toggle checked={!!p.crease} onChange={function(v) { update(i, { crease: v }); }} onLabel="Folding tag: crease line in the middle" offLabel="Flat tag, no fold" />
           </div>
         );
       })}
-      <span className="tc-field-hint">Every piece is made in the order quantity below, unless you give it its own quantity. Pieces on the same paper share one die when that is cheaper.</span>
+      <button type="button" className={"tc-choice tc-add-piece" + (pieces.length >= SET_MAX ? " tc-choice-off" : "")} aria-disabled={pieces.length >= SET_MAX} onClick={function() { if (pieces.length < SET_MAX) setPieces(pieces.concat([newPiece(pieces.length)])); }}><Plus size={14} /> Add another tag to this order</button>
+      {!props.single && <span className="tc-field-hint">Every piece is made in the order quantity below, unless you give it its own quantity. Pieces on the same paper share one die when that is cheaper.</span>}
     </div>
   );
 }
@@ -2201,7 +2202,7 @@ function TagCostingCalculator() {
   var cutMethod = cutMethod_state[0], setCutMethod = cutMethod_state[1];
   var isFlash = jobMode === "single" && cutMethod === "flash";
   // Order set: pieces, the costed set, and which of its jobs the layout shows.
-  var orderPieces_state = useState([]);
+  var orderPieces_state = useState(function() { return [{ id: "p0", name: "Piece 1", l: 0, w: 0, shape: null, paperKey: "", lam: "same", group: -1 }]; });
   var orderPieces = orderPieces_state[0], setOrderPieces = orderPieces_state[1];
   var setResult_state = useState(null);
   var setResult = setResult_state[0], setSetResult = setResult_state[1];
@@ -2592,6 +2593,18 @@ function TagCostingCalculator() {
   }
 
   // Papers an order-set piece can use: the sheet above (owner) and the catalogue.
+  // One tag list for every order: one flat tag is costed as a single tag (flash cut
+  // possible); two or more, or a folding tag, as an order set.
+  var wantMode = orderPieces.length > 1 || (orderPieces[0] && orderPieces[0].crease) ? "set" : "single";
+  useEffect(function() { if (jobMode !== wantMode) setJobMode(wantMode); }, [wantMode, jobMode]);
+  useEffect(function() {
+    if (!orderPieces.length) { setOrderPieces([{ id: "p0", name: "Piece 1", l: 0, w: 0, shape: null, paperKey: "", lam: "same", group: -1 }]); return; }
+    if (wantMode !== "single") return;
+    var p = orderPieces[0];
+    setTagL(Number(p.l) || 0); setTagW(Number(p.w) || 0);
+    setTagShape(p.shape || null);
+    if (p.shape && !p.shape.isRect) setCutMethod("die");
+  }, [orderPieces, wantMode]);
   var setPapers = useMemo(function() {
     var map = {}, opts = [];
     if (isOwner && Number(sheetL) > 0 && Number(sheetW) > 0) {
@@ -3552,7 +3565,7 @@ function TagCostingCalculator() {
                     <div>
                       <strong>Less waste with a slightly smaller tag.</strong> At {suggestedLayout.tagL.toFixed(3)} × {suggestedLayout.tagW.toFixed(3)}" (-{suggestedLayout.dec.toFixed(3)}") a sheet fits {suggestedLayout.tagsPerSheet} tags instead of {displayCandidate ? displayCandidate.totalTagsPerSheet : 0}, and waste drops to {suggestedLayout.wastePct.toFixed(1)}%.
                     </div>
-                    <button type="button" onClick={function() { setTagL(suggestedLayout.tagL); setTagW(suggestedLayout.tagW); }}>Use this size</button>
+                    <button type="button" onClick={function() { setOrderPieces(function(list) { return list.map(function(q, k) { return k === 0 ? Object.assign({}, q, { l: suggestedLayout.tagL, w: suggestedLayout.tagW, sizeNote: null }) : q; }); }); }}>Use this size</button>
                   </div>
                 )}
                 {jobMode === "set" && setResult && setResult.jobs.length > 0 && (
@@ -3698,37 +3711,9 @@ function TagCostingCalculator() {
               </>)}
               </div>
               <div className={"tc-input-card db-cut-card" + (jobMode === "multi" ? " tc-input-card-wide" : "") + (showAdvancedLayout ? " db-adv-open" : "")}>
-              <div className="tc-section-title"><Scissors /> Tag size & cutting</div>
-              <div className="tc-mode-tabs">
-                <button
-                  type="button"
-                  className={"tc-mode-tab" + (jobMode === "single" ? " tc-mode-tab-active" : "")}
-                  onClick={function() { setJobMode("single"); }}
-                >
-                  Single Tag Die
-                </button>
-                <button
-                  type="button"
-                  className={"tc-mode-tab" + (jobMode === "multi" ? " tc-mode-tab-active" : "")}
-                  onClick={function() { setJobMode("multi"); }}
-                >
-                  Multi-Tag Die (Combo)
-                </button>
-                <button
-                  type="button"
-                  className={"tc-mode-tab" + (jobMode === "set" ? " tc-mode-tab-active" : "")}
-                  onClick={function() { setJobMode("set"); if (!orderPieces.length) setOrderPieces([{ id: "p0", name: "Piece 1", l: 0, w: 0, shape: null, paperKey: defaultSetPaper, lam: "same", group: -1 }]); }}
-                >
-                  Order Set
-                </button>
-              </div>
+              <div className="tc-section-title"><Scissors /> Tags in this order</div>
+              <OrderSetField pieces={orderPieces} setPieces={setOrderPieces} paperOptions={setPapers.opts} defaultPaperKey={defaultSetPaper} single={jobMode !== "set"} />
               {jobMode === "single" ? (
-                <>
-                <div className="tc-row">
-                  <Field label="Tag length"><NumberInput value={tagL} onChange={setTagL} suffix="in" /></Field>
-                  <Field label="Tag width"><NumberInput value={tagW} onChange={setTagW} suffix="in" /></Field>
-                </div>
-                <TagShapeField shape={tagShape} onChange={function(t) { setTagShape(t); if (t && !t.isRect) setCutMethod("die"); }} onSize={function(a, b) { setTagL(a); setTagW(b); }} />
                 <Field label="Cutting">
                   <div className="tc-choice-row" style={{ marginBottom: 0 }}>
                     <div className={"tc-choice" + (cutMethod === "die" ? " tc-choice-active" : "")} onClick={function() { setCutMethod("die"); }}>Die punch</div>
@@ -3742,10 +3727,7 @@ function TagCostingCalculator() {
                       : "Normal die. If a few gaps between tags are removed to fit an extra row/column, the layout shows it."}
                   </span>}
                 </Field>
-                </>
-              ) : jobMode === "set" ? (
-                <OrderSetField pieces={orderPieces} setPieces={setOrderPieces} paperOptions={setPapers.opts} defaultPaperKey={defaultSetPaper} />
-              ) : (
+              ) : jobMode === "set" ? null : (
                 <div className="tc-multi-tags-wrap">
                   {(() => {
                     var ratioList = (typeof calculateTagUpRatio === "function") ? calculateTagUpRatio(multiTags) : [];
