@@ -9,7 +9,7 @@
 <link rel="manifest" href="lib/app/manifest.json" />
 <link rel="icon" href="lib/app/icon-192.png" />
 <link rel="apple-touch-icon" href="lib/app/icon-180.png" />
-<link rel="stylesheet" href="styles.css?v=2.7.1" />
+<link rel="stylesheet" href="styles.css?v=2.7.2" />
 <script>
 // Chrome offers installing before the app has loaded, so keep the offer for the Install button.
 window.addEventListener("beforeinstallprompt", function(e) {
@@ -50,10 +50,10 @@ window.addEventListener("beforeinstallprompt", function(e) {
 <script src="engine/wasteEngine.js?v=2.4.0"></script>
 <script src="engine/costingEngine.js?v=2.5.0"></script>
 <script src="engine/multiTagEngine.js?v=2.5.0"></script>
-<script src="engine/tagShape.js?v=2.7.1"></script>
-<script src="engine/sizeReader.js?v=2.7.1"></script>
-<script src="engine/layoutPdf.js?v=2.7.1"></script>
-<script src="engine/orderSet.js?v=2.7.1"></script>
+<script src="engine/tagShape.js?v=2.7.2"></script>
+<script src="engine/sizeReader.js?v=2.7.2"></script>
+<script src="engine/layoutPdf.js?v=2.7.2"></script>
+<script src="engine/orderSet.js?v=2.7.2"></script>
 <script src="engine/layoutRegressionTests.js?v=2.4.0"></script>
 
 <script type="text/babel" data-presets="react">
@@ -92,7 +92,7 @@ function renderTagShape(opts) {
   var cr = sty.cornerRadius * sc;
 
   // Shaped tag: draw the outline traced from the artwork instead of a rectangle.
-  var shp = ACTIVE_TAG_SHAPE;
+  var shp = opts.shape || ACTIVE_TAG_SHAPE;
   if (shp && typeof shapePathD === "function") {
     var rot = opts.shapeRot;
     if (rot == null) {
@@ -146,8 +146,9 @@ function renderTagShape(opts) {
       els.push(
         <line key="crease-line" x1={cx} y1={ty} x2={cx} y2={ty + th} stroke={creaseCol} strokeWidth="1.2" strokeDasharray="none" />
       );
-      if (th > 20) {
-        var fsCrease = Math.max(5, Math.min(7, sc * 0.45));
+      // The word fits inside the tag: about 8 letters of 0.6em plus spacing.
+      var fsCrease = Math.min(7, sc * 0.45, (th * 0.85 / 8 - 1) / 0.6);
+      if (fsCrease >= 3.5) {
         els.push(
           <text key="crease-txt" x={cx - 3} y={cy} textAnchor="middle" dominantBaseline="central"
             fontSize={fsCrease} fontWeight="700" letterSpacing="1"
@@ -159,8 +160,8 @@ function renderTagShape(opts) {
       els.push(
         <line key="crease-line" x1={tx} y1={cy} x2={tx + tw} y2={cy} stroke={creaseCol} strokeWidth="1.2" strokeDasharray="none" />
       );
-      if (tw > 20) {
-        var fsCrease2 = Math.max(5, Math.min(7, sc * 0.45));
+      var fsCrease2 = Math.min(7, sc * 0.45, (tw * 0.85 / 8 - 1) / 0.6);
+      if (fsCrease2 >= 3.5) {
         els.push(
           <text key="crease-txt" x={cx} y={cy - 3} textAnchor="middle" dominantBaseline="central"
             fontSize={fsCrease2} fontWeight="700" letterSpacing="1"
@@ -452,6 +453,11 @@ function LayoutPreview(props) {
   var svgRemW = smDW ? smDW.removed : 0;
   // Offset of tag i from the first tag along one axis, in drawing units.
   // Blocks: combo dies share cut lines when Common Cut is on; single-tag jobs only with flash cut.
+  // In a shared die, the outline of a shaped piece (a round tag) for block b.
+  function blockShape(b) {
+    var t = props.isMultiTag && props.multiTagsList ? props.multiTagsList[b.tagIndex] : null;
+    return t && t.drawShape ? t.drawShape : null;
+  }
   function blockShared(b) {
     if (!props.isMultiTag) return !!props.flashCut;
     return (props.removeSameTagBleed != null) ? !!props.removeSameTagBleed : !!b.sharedCut;
@@ -908,6 +914,7 @@ function LayoutPreview(props) {
                                 tagColor: b.tagColor,
                                 crease: !!b.crease,
                                 sharedCut: isSh,
+                                shape: blockShape(b),
                                 shapeRot: b.shapeRot != null ? b.shapeRot : (b.isRotated ? 90 : 0), transpose: rotated
                               })}
                             </g>
@@ -1060,6 +1067,7 @@ function LayoutPreview(props) {
                                   tagColor: b.tagColor,
                                   crease: !!b.crease,
                                   sharedCut: isSh,
+                                  shape: blockShape(b),
                                   shapeRot: b.shapeRot != null ? b.shapeRot : (b.isRotated ? 90 : 0), transpose: rotated
                                 })}
                               </g>
@@ -1992,6 +2000,7 @@ function OrderSetField(props) {
                 </select>
               </label>
             </div>
+            <Toggle checked={!!p.crease} onChange={function(v) { update(i, { crease: v }); }} onLabel="Folding tag: crease line in the middle" offLabel="Flat tag, no fold" />
           </div>
         );
       })}
@@ -2603,7 +2612,7 @@ function TagCostingCalculator() {
       var print = {};
       if (p.lam === "on") print.lamination = true;
       if (p.lam === "off") print.lamination = false;
-      return { name: p.name, l: Number(p.l) || 0, w: Number(p.w) || 0, shape: p.shape && !p.shape.isRect ? p.shape : null, paperKey: p.paperKey || defaultSetPaper, print: print };
+      return { name: p.name, l: Number(p.l) || 0, w: Number(p.w) || 0, shape: p.shape && !p.shape.isRect ? p.shape : null, crease: !!p.crease, paperKey: p.paperKey || defaultSetPaper, print: print };
     });
     try {
       return costOrderSet(pcs, setPapers.map, base, {
@@ -2815,7 +2824,7 @@ function TagCostingCalculator() {
       var cand = job && job.result.candidates[idx];
       if (cand) {
         try {
-          var cost = job.kind === "combo" ? computeMultiTagCosts(cand, job.result.list, Object.assign({}, job.result.params, { removeSameTagBleed: false }))
+          var cost = job.kind === "combo" ? computeMultiTagCosts(cand, job.result.list, job.result.params)
             : computeCosts(Object.assign({}, cand, { autoPiecesPerSheet: cand.totalPieces, isRotated: cand.optimization ? cand.optimization.isTagRotated : false }), job.result.params);
           setCalc(cost);
         } catch (e) {}
@@ -3249,7 +3258,11 @@ function TagCostingCalculator() {
   // What the layout drawing shows: in an order set, the job picked from the set.
   var setJob = jobMode === "set" && setResult ? setResult.jobs[setJobIdx] || null : null;
   var pvMulti = setJob ? setJob.kind === "combo" : jobMode === "multi";
-  var pvMultiTags = setJob && setJob.kind === "combo" ? setJob.result.list : multiTags;
+  var pvMultiTags = setJob && setJob.kind === "combo" ? setJob.result.list.map(function(t) {
+    return t.shape ? Object.assign({}, t, { drawShape: { pts: orientShape(t.shape, t.l, t.w).pts, tagL: t.l, tagW: t.w } }) : t;
+  }) : multiTags;
+  // An order-set die marks common cut on each block (shaped pieces keep their gap).
+  var pvShared = setJob && setJob.kind === "combo" ? null : removeSameTagBleed;
   var pvSheetL = setJob ? setJob.paper.l : sheetL, pvSheetW = setJob ? setJob.paper.w : sheetW;
   var pvShape = setJob ? (function() {
     var pc = setJob.pieces[0];
@@ -3559,7 +3572,7 @@ function TagCostingCalculator() {
                     onViewModeChange={setStudioViewMode}
                     isMultiTag={pvMulti}
                     multiTagsList={pvMultiTags}
-                    removeSameTagBleed={removeSameTagBleed}
+                    removeSameTagBleed={pvShared}
                     flashCut={isFlash}
                     selectedC={displayCandidate}
                     tagShape={pvShape}
@@ -3596,6 +3609,13 @@ function TagCostingCalculator() {
                   </div>
                 )}
 
+                {displayCandidate && setJob && setJob.kind === "combo" && (function() {
+                  var hasShape = setJob.result.list.some(function(t) { return t.shape; });
+                  var text = setJob.result.shared ? (hasShape ? "Common cut used: tags of the same rectangular piece share cut lines; shaped pieces keep a gap all round."
+                      : "Common cut used: tags of the same piece share cut lines.")
+                    : "No common cut: every tag is cut on its own.";
+                  return <div className="tc-auto-note lp-cut-note" role="note"><Scissors /> {text}</div>;
+                })()}
                 {displayCandidate && !displayCandidate.isMultiTag && (function() {
                   var sm = displayCandidate.optimization && displayCandidate.optimization.smartCut;
                   var gapMm = Math.round((calc ? calc.overlapIn : mm2in(cuttingOverlapMM || 0)) * 2 * 25.4 * 10) / 10;

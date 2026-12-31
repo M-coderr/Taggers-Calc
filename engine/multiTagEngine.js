@@ -318,7 +318,7 @@ function generateMultiTagLayouts(sheetL, sheetW, tagsList, overlapIn, marginIn, 
       factorPairs.forEach(function(pair) {
         var rows = pair[0];
         var cols = pair[1];
-        var isShared = !!removeSameTagBleed;
+        var isShared = !!removeSameTagBleed && !t.noShare;
 
         // Normal orientation
         var cutL_norm = isShared ? tL : (tL + 2 * actualOverlap);
@@ -598,7 +598,7 @@ function generateMultiTagLayouts(sheetL, sheetW, tagsList, overlapIn, marginIn, 
           for (var rA = 1; rA <= slotsA; rA++) {
             if (slotsA % rA !== 0) continue;
             var numStripsA = slotsA / rA;
-            var isSharedA = !!removeSameTagBleed;
+            var isSharedA = !!removeSameTagBleed && !tA.noShare;
             var stripH_A = isSharedA ? (rA * lA) : (rA * lA + (rA - 1) * gutter);
             var stripW_A = wA;
 
@@ -632,7 +632,7 @@ function generateMultiTagLayouts(sheetL, sheetW, tagsList, overlapIn, marginIn, 
                       if (numStripsC !== k2) continue;
                       if (Math.abs(wA - wC) > 0.1) continue;
 
-                      var isSharedC = !!removeSameTagBleed;
+                      var isSharedC = !!removeSameTagBleed && !tC.noShare;
                       var stripH_C = isSharedC ? (rC * lC) : (rC * lC + (rC - 1) * gutter);
                       var stripW_C = wC;
                       var bIdx = 3 - aIdx - cIdx;
@@ -652,7 +652,7 @@ function generateMultiTagLayouts(sheetL, sheetW, tagsList, overlapIn, marginIn, 
                         for (var rB = 1; rB <= slotsB; rB++) {
                           if (slotsB % rB !== 0) continue;
                           var numStripsB = slotsB / rB;
-                          var isSharedB = !!removeSameTagBleed;
+                          var isSharedB = !!removeSameTagBleed && !tB.noShare;
                           var stripH_B = isSharedB ? (rB * lB) : (rB * lB + (rB - 1) * gutter);
                           var stripW_B = wB;
 
@@ -677,8 +677,9 @@ function generateMultiTagLayouts(sheetL, sheetW, tagsList, overlapIn, marginIn, 
                               var isRot = isSw ? !origIsRot : origIsRot;
                               var bTagL = isSw ? oTag.w : oTag.l;
                               var bTagW = isSw ? oTag.l : oTag.w;
-                              var bCutL = isSw ? (removeSameTagBleed ? oTag.w : (oTag.w + 2 * actualOverlap)) : (removeSameTagBleed ? oTag.l : (oTag.l + 2 * actualOverlap));
-                              var bCutW = isSw ? (removeSameTagBleed ? oTag.l : (oTag.l + 2 * actualOverlap)) : (removeSameTagBleed ? oTag.w : (oTag.w + 2 * actualOverlap));
+                              var shT = !!removeSameTagBleed && !tObj.noShare;
+                              var bCutL = isSw ? (shT ? oTag.w : (oTag.w + 2 * actualOverlap)) : (shT ? oTag.l : (oTag.l + 2 * actualOverlap));
+                              var bCutW = isSw ? (shT ? oTag.l : (oTag.l + 2 * actualOverlap)) : (shT ? oTag.w : (oTag.w + 2 * actualOverlap));
                               var bRows = isSw ? cSlots : rSlots;
                               var bCols = isSw ? rSlots : cSlots;
                               var bSpanL = isSw ? sW : sH;
@@ -706,7 +707,7 @@ function generateMultiTagLayouts(sheetL, sheetW, tagsList, overlapIn, marginIn, 
                                 xOffset: bX,
                                 yOffset: bY,
                                 count: rSlots * cSlots,
-                                sharedCut: removeSameTagBleed,
+                                sharedCut: shT,
                                 crease: !!tObj.crease
                               };
                             }
@@ -981,13 +982,14 @@ function generateMultiTagLayouts(sheetL, sheetW, tagsList, overlapIn, marginIn, 
     var shared = !!removeSameTagBleed;
     var g = gutter;
     var tg = activeTags.map(function(t) {
-      return { l: Number(t.l), w: Number(t.w), qty: Math.max(1, Math.round(Number(t.qty) || 5000)) };
+      // A tag marked noShare (a shaped tag, e.g. round) keeps its gap even with common cut on.
+      return { l: Number(t.l), w: Number(t.w), qty: Math.max(1, Math.round(Number(t.qty) || 5000)), sh: shared && !t.noShare };
     });
 
     // Length of a run of r same tags along a column (and gaps removed to fit), or null.
-    function runFit(r, along, colLen) {
+    function runFit(r, along, colLen, sh) {
       if (r <= 0) return { h: 0, rem: 0 };
-      if (shared) { var hs = r * along; return hs <= colLen + EPS ? { h: hs, rem: 0 } : null; }
+      if (sh) { var hs = r * along; return hs <= colLen + EPS ? { h: hs, rem: 0 } : null; }
       var full = r * along + (r - 1) * g;
       if (full <= colLen + EPS) return { h: full, rem: 0 };
       if (g <= EPS) return null;
@@ -995,9 +997,9 @@ function generateMultiTagLayouts(sheetL, sheetW, tagsList, overlapIn, marginIn, 
       if (rem > r - 1) return null;
       return { h: full - rem * g, rem: rem };
     }
-    function maxPerCol(along, colLen) {
+    function maxPerCol(along, colLen, sh) {
       var n = Math.floor((colLen + EPS) / along);
-      while (n > 0 && !runFit(n, along, colLen)) n--;
+      while (n > 0 && !runFit(n, along, colLen, sh)) n--;
       return n;
     }
 
@@ -1018,13 +1020,13 @@ function generateMultiTagLayouts(sheetL, sheetW, tagsList, overlapIn, marginIn, 
         var rot = (mask >> t) & 1;
         var along = rot ? tg[t].w : tg[t].l;
         var across = rot ? tg[t].l : tg[t].w;
-        var n = maxPerCol(along, colLen);
+        var n = maxPerCol(along, colLen, tg[t].sh);
         if (n < 1 || across > acrossLen + EPS) return null;
         var need = Math.ceil(tg[t].qty / (S * P));
         var k = Math.floor(need / n);
         var r = need - k * n;
-        if (k > 0) groups.push({ t: t, along: along, across: across, n: n, k: k });
-        if (r > 0) segs.push({ t: t, along: along, across: across, r: r, h: runFit(r, along, colLen).h });
+        if (k > 0) groups.push({ t: t, along: along, across: across, n: n, k: k, sh: tg[t].sh });
+        if (r > 0) segs.push({ t: t, along: along, across: across, r: r, h: runFit(r, along, colLen, tg[t].sh).h });
       }
       // Part-columns: first-fit decreasing into shared columns.
       segs.sort(function(a, b) { return b.h - a.h; });
@@ -1044,7 +1046,7 @@ function generateMultiTagLayouts(sheetL, sheetW, tagsList, overlapIn, marginIn, 
       }
       var width = 0, first = true;
       groups.forEach(function(gr) {
-        gr.width = gr.k * gr.across + (gr.k - 1) * (shared ? 0 : g);
+        gr.width = gr.k * gr.across + (gr.k - 1) * (gr.sh ? 0 : g);
         width += (first ? 0 : g) + gr.width; first = false;
       });
       cols.forEach(function(cl) { width += (first ? 0 : g) + cl.w; first = false; });
@@ -1078,11 +1080,12 @@ function generateMultiTagLayouts(sheetL, sheetW, tagsList, overlapIn, marginIn, 
       var blocks = [];
       var idNext = {};
       function mk(t, along, across, nAlong, k, a0, c0) {
-        var fit = runFit(nAlong, along, swap ? cfgBase.usableW : cfgBase.usableL);
+        var sh = tg[t].sh;
+        var fit = runFit(nAlong, along, swap ? cfgBase.usableW : cfgBase.usableL, sh);
         var tObj = activeTags[t];
-        var cutAlong = shared ? along : along + 2 * actualOverlap;
-        var cutAcross = shared ? across : across + 2 * actualOverlap;
-        var spanAcross = k * across + (k - 1) * (shared ? 0 : g);
+        var cutAlong = sh ? along : along + 2 * actualOverlap;
+        var cutAcross = sh ? across : across + 2 * actualOverlap;
+        var spanAcross = k * across + (k - 1) * (sh ? 0 : g);
         var b = {
           tagIndex: t,
           tagName: tObj.name || ("Tag " + (t + 1)),
@@ -1091,7 +1094,7 @@ function generateMultiTagLayouts(sheetL, sheetW, tagsList, overlapIn, marginIn, 
           targetQty: tg[t].qty,
           slots: nAlong * k,
           count: nAlong * k,
-          sharedCut: shared,
+          sharedCut: sh,
           crease: !!tObj.crease,
           idStart: idNext[t] || 0
         };

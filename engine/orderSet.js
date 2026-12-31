@@ -96,15 +96,22 @@ function costOrderPieceAlone(piece, paper, base, geo) {
 function costOrderPiecesCombo(pieces, paper, base, geo) {
   var print = pieces[0].print || {};
   var params = Object.assign({}, base, print, { sheetRate: paper.rate, tagShape: null, flashCut: false });
-  var list = pieces.map(function(p, i) { return { id: "s" + i, name: p.name, l: p.l, w: p.w, qty: base.orderQty, crease: false }; });
+  var list = pieces.map(function(p, i) { return { id: "s" + i, name: p.name, l: p.l, w: p.w, qty: base.orderQty, crease: !!p.crease, shape: p.shape && !p.shape.isRect ? p.shape : null, noShare: !!(p.shape && !p.shape.isRect) }; });
   var fOff = params.printMethod === "offset" ? geo.feedOffset : [0, 0];
   var fHand = params.printMethod === "hand" ? geo.feedHand : [0, 0];
-  var cands = generateMultiTagLayouts(paper.l, paper.w, list, geo.overlapIn, geo.marginIn, fOff, fHand, {
-    removeSameTagBleed: false, overridePieces: false, manualPiecesPerSheet: 1, costParams: params,
+  // Rectangles of the same piece may share cut lines (common cut); a shaped piece
+  // (round, notched) keeps a gap all round. Both ways are tried; the cheaper is kept.
+  var best = null;
+  [false, true].forEach(function(shared) {
+    var cands = generateMultiTagLayouts(paper.l, paper.w, list, geo.overlapIn, geo.marginIn, fOff, fHand, {
+      removeSameTagBleed: shared, overridePieces: false, manualPiecesPerSheet: 1, costParams: params,
+    });
+    if (!cands || !cands.length) return;
+    var cost = computeMultiTagCosts(cands[0], list, Object.assign({}, params, { removeSameTagBleed: shared }));
+    if (cost && cost.sellingPrice > 0 && (!best || cost.sellingPrice < best.cost.sellingPrice))
+      best = { candidates: cands, candidate: cands[0], cost: cost, list: list, params: Object.assign({}, params, { removeSameTagBleed: shared }), shared: shared };
   });
-  if (!cands || !cands.length) return null;
-  var cost = computeMultiTagCosts(cands[0], list, Object.assign({}, params, { removeSameTagBleed: false }));
-  return { candidates: cands, candidate: cands[0], cost: cost, list: list, params: params };
+  return best;
 }
 
 // The whole set. pieces: [{ name, l, w, shape, paperKey, print }], papers: key -> { l, w, rate, label }.
@@ -131,8 +138,7 @@ function costOrderSet(pieces, papers, base, geo) {
     var aloneTotal = aloneOk ? alone.reduce(function(s, a) { return s + a.r.cost.sellingPrice; }, 0) : Infinity;
     var combo = null, comboNote = "";
     if (g.pieces.length > 1) {
-      if (g.pieces.some(function(p) { return p.shape && !p.shape.isRect; })) comboNote = "shaped pieces get their own die";
-      else { try { combo = costOrderPiecesCombo(g.pieces, paper, gBase, geo); } catch (e) { combo = null; } }
+      try { combo = costOrderPiecesCombo(g.pieces, paper, gBase, geo); } catch (e) { combo = null; }
     }
     if (combo && combo.cost && combo.cost.sellingPrice > 0 && combo.cost.sellingPrice <= aloneTotal) {
       jobs.push({ kind: "combo", paper: paper, paperKey: g.paperKey, pieces: g.pieces, result: combo,
