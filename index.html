@@ -9,7 +9,7 @@
 <link rel="manifest" href="lib/app/manifest.json" />
 <link rel="icon" href="lib/app/icon-192.png" />
 <link rel="apple-touch-icon" href="lib/app/icon-180.png" />
-<link rel="stylesheet" href="styles.css?v=2.8.8" />
+<link rel="stylesheet" href="styles.css?v=2.9.0" />
 <script>
 // Chrome offers installing before the app has loaded, so keep the offer for the Install button.
 window.addEventListener("beforeinstallprompt", function(e) {
@@ -45,15 +45,15 @@ window.addEventListener("beforeinstallprompt", function(e) {
 
 <script src="engine/optimizer.js?v=2.4.0"></script>
 <script src="engine/productionAnalyzer.js?v=2.4.0"></script>
-<script src="engine/layoutOptimizer.js?v=2.8.8"></script>
+<script src="engine/layoutOptimizer.js?v=2.9.0"></script>
 
 <script src="engine/wasteEngine.js?v=2.4.0"></script>
 <script src="engine/costingEngine.js?v=2.5.0"></script>
-<script src="engine/multiTagEngine.js?v=2.8.8"></script>
-<script src="engine/tagShape.js?v=2.8.8"></script>
-<script src="engine/sizeReader.js?v=2.8.8"></script>
-<script src="engine/layoutPdf.js?v=2.8.8"></script>
-<script src="engine/orderSet.js?v=2.8.8"></script>
+<script src="engine/multiTagEngine.js?v=2.9.0"></script>
+<script src="engine/tagShape.js?v=2.9.0"></script>
+<script src="engine/sizeReader.js?v=2.9.0"></script>
+<script src="engine/layoutPdf.js?v=2.9.0"></script>
+<script src="engine/orderSet.js?v=2.9.0"></script>
 <script src="engine/layoutRegressionTests.js?v=2.4.0"></script>
 
 <script type="text/babel" data-presets="react">
@@ -3288,6 +3288,39 @@ function TagCostingCalculator() {
   var safeAltIdx = altIdx > 0 && activeCandidates && altIdx < activeCandidates.length ? altIdx : 0;
   var selectedC = activeCandidates && activeCandidates.length > 0 ? activeCandidates[safeAltIdx] : null;
   var activeView = isOwner ? ownerView : agentView;
+  // Wide screens: page buttons other than the calculator sit in a menu.
+  var menuOpen_state = useState(false), menuOpen = menuOpen_state[0], setMenuOpen = menuOpen_state[1];
+  var menuRef = useRef(null);
+  useEffect(function() {
+    if (!menuOpen) return;
+    function away(e) { if (menuRef.current && !menuRef.current.contains(e.target)) setMenuOpen(false); }
+    function key(e) { if (e.key === "Escape") setMenuOpen(false); }
+    document.addEventListener("mousedown", away); document.addEventListener("keydown", key);
+    var first = menuRef.current && menuRef.current.querySelector(".db-menu-item");
+    if (first) first.focus();
+    return function() { document.removeEventListener("mousedown", away); document.removeEventListener("keydown", key); };
+  }, [menuOpen]);
+  // Wide screens: the right column is as tall as the space left below its top edge,
+  // so the price and Calculate button at its bottom are always on screen.
+  useEffect(function() {
+    if (activeView !== "calculator") return;
+    var raf = 0;
+    function fit() {
+      raf = 0;
+      var rail = document.querySelector(".db-rail");
+      if (!rail) return;
+      if (window.innerWidth < 1101) { rail.style.height = ""; return; }
+      var top = Math.max(0, rail.getBoundingClientRect().top);
+      rail.style.height = Math.max(240, window.innerHeight - top) + "px";
+    }
+    function queue() { if (!raf) raf = requestAnimationFrame(fit); }
+    window.addEventListener("scroll", queue, { passive: true });
+    window.addEventListener("resize", queue);
+    // The column is drawn after loading and changes as inputs open: check it often.
+    var t = setInterval(queue, 300);
+    fit();
+    return function() { clearInterval(t); if (raf) cancelAnimationFrame(raf); window.removeEventListener("scroll", queue); window.removeEventListener("resize", queue); };
+  }, [activeView]);
 
   var studioViewMode_state = useState("sheet");
   var studioViewMode = studioViewMode_state[0], setStudioViewMode = studioViewMode_state[1];
@@ -3411,21 +3444,42 @@ function TagCostingCalculator() {
         <div className="db-frame">
         <header className="db-bar">
           <h1 className="tc-title">Coster</h1>
+          {phone ? (
+          <nav className="db-nav" aria-label="Main">
+              <span className="tc-user-badge"><Users /> {session.name}</span>
+              {isOwner && (<>
+                <button className={"tc-dash-btn" + (ownerView === "calculator" ? " tc-dash-btn-active" : "")} onClick={function() { setOwnerView("calculator"); }}><Layers /> Calculator</button>
+                <button className={"tc-dash-btn" + (ownerView === "sheets" ? " tc-dash-btn-active" : "")} onClick={function() { setOwnerView("sheets"); }}><Layers /> {phone ? "Sheets" : "Sheet Catalogue"}</button>
+                <button className={"tc-dash-btn" + (ownerView === "rates" ? " tc-dash-btn-active" : "")} onClick={function() { setOwnerView("rates"); }}><Calculator /> Rates</button>
+                <button className={"tc-dash-btn" + (ownerView === "agents" ? " tc-dash-btn-active" : "")} onClick={function() { setOwnerView("agents"); }}><Users /> {phone ? "Agents" : "Manage Agents"}</button>
+                <button className={"tc-dash-btn" + (ownerView === "history" ? " tc-dash-btn-active" : "")} onClick={function() { setOwnerView("history"); }}><History /> {phone ? "History" : "Quote History"}</button>
+              </>)}
+              {!isOwner && (<>
+                <button className={"tc-dash-btn" + (agentView === "calculator" ? " tc-dash-btn-active" : "")} onClick={function() { setAgentView("calculator"); }}><Percent /> New Quote</button>
+                <button className={"tc-dash-btn" + (agentView === "history" ? " tc-dash-btn-active" : "")} onClick={function() { setAgentView("history"); }}><History /> {phone ? "History" : "Quote History"}</button>
+              </>)}
+              <button className="tc-dash-btn db-logout" onClick={handleLogout}><X /> Logout</button>
+            </nav>
+          ) : (
           <nav className="db-nav" aria-label="Main">
             <span className="tc-user-badge"><Users /> {session.name}</span>
-            {isOwner && (<>
-              <button className={"tc-dash-btn" + (ownerView === "calculator" ? " tc-dash-btn-active" : "")} onClick={function() { setOwnerView("calculator"); }}><Layers /> Calculator</button>
-              <button className={"tc-dash-btn" + (ownerView === "sheets" ? " tc-dash-btn-active" : "")} onClick={function() { setOwnerView("sheets"); }}><Layers /> {phone ? "Sheets" : "Sheet Catalogue"}</button>
-              <button className={"tc-dash-btn" + (ownerView === "rates" ? " tc-dash-btn-active" : "")} onClick={function() { setOwnerView("rates"); }}><Calculator /> Rates</button>
-              <button className={"tc-dash-btn" + (ownerView === "agents" ? " tc-dash-btn-active" : "")} onClick={function() { setOwnerView("agents"); }}><Users /> {phone ? "Agents" : "Manage Agents"}</button>
-              <button className={"tc-dash-btn" + (ownerView === "history" ? " tc-dash-btn-active" : "")} onClick={function() { setOwnerView("history"); }}><History /> {phone ? "History" : "Quote History"}</button>
-            </>)}
-            {!isOwner && (<>
-              <button className={"tc-dash-btn" + (agentView === "calculator" ? " tc-dash-btn-active" : "")} onClick={function() { setAgentView("calculator"); }}><Percent /> New Quote</button>
-              <button className={"tc-dash-btn" + (agentView === "history" ? " tc-dash-btn-active" : "")} onClick={function() { setAgentView("history"); }}><History /> {phone ? "History" : "Quote History"}</button>
-            </>)}
-            <button className="tc-dash-btn db-logout" onClick={handleLogout}><X /> Logout</button>
+            <button className={"tc-dash-btn" + (activeView === "calculator" ? " tc-dash-btn-active" : "")} onClick={function() { if (isOwner) setOwnerView("calculator"); else setAgentView("calculator"); setMenuOpen(false); }}>{isOwner ? <><Layers /> Calculator</> : <><Percent /> New Quote</>}</button>
+            <div className="db-menu-wrap" ref={menuRef}>
+              <button type="button" className={"tc-dash-btn db-menu-btn" + (activeView !== "calculator" ? " tc-dash-btn-active" : "")} aria-haspopup="menu" aria-expanded={menuOpen} onClick={function() { setMenuOpen(!menuOpen); }}>
+                <span className="db-burger" aria-hidden="true"><i /><i /><i /></span> {activeView !== "calculator" ? ({ sheets: "Sheet Catalogue", rates: "Rates", agents: "Manage Agents", history: "Quote History" })[activeView] || "Menu" : "Menu"}
+              </button>
+              {menuOpen && (
+                <div className="db-menu" role="menu">
+                  {(isOwner ? [["sheets", <Layers />, "Sheet Catalogue"], ["rates", <Calculator />, "Rates"], ["agents", <Users />, "Manage Agents"], ["history", <History />, "Quote History"]] : [["history", <History />, "Quote History"]]).map(function(it) {
+                    return <button key={it[0]} type="button" role="menuitem" className={"db-menu-item" + (activeView === it[0] ? " db-menu-on" : "")} onClick={function() { if (isOwner) setOwnerView(it[0]); else setAgentView(it[0]); setMenuOpen(false); }}>{it[1]} {it[2]}</button>;
+                  })}
+                  <div className="db-menu-rule" />
+                  <button type="button" role="menuitem" className="db-menu-item" onClick={function() { setMenuOpen(false); handleLogout(); }}><X /> Logout</button>
+                </div>
+              )}
+            </div>
           </nav>
+          )}
         </header>
         <InstallBar />
         {syncError && <div className="db-sync-error" role="alert"><span>Problem with the online data: {syncError}</span><button type="button" onClick={function() { setSyncError(""); }}>Close</button></div>}
