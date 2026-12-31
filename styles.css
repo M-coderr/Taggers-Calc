@@ -2599,3 +2599,13 @@ button.db-solid.db-busy:disabled { opacity: 1; cursor: progress; }
 .tc-drop-zone svg { color: var(--stamp, #ffc247); }
 .tc-drop-zone strong { font-size: 22px; }
 .tc-drop-zone span { color: #b9cdea; }
+
+/* Wide screens: the right column (inputs and price) scrolls on its own and
+   stays in view while the layout on the left scrolls. */
+@media screen and (min-width: 1101px) {
+  .db-rail {
+    position: sticky; top: 0; align-self: start;
+    height: 100vh; max-height: 100vh; overflow-y: auto; overscroll-behavior: contain;
+    scrollbar-width: thin; scrollbar-color: #4a6ea3 transparent;
+  }
+}
