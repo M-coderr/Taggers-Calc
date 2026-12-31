@@ -9,7 +9,7 @@
 <link rel="manifest" href="lib/app/manifest.json" />
 <link rel="icon" href="lib/app/icon-192.png" />
 <link rel="apple-touch-icon" href="lib/app/icon-180.png" />
-<link rel="stylesheet" href="styles.css?v=2.9.5" />
+<link rel="stylesheet" href="styles.css?v=2.9.6" />
 <script>
 // Chrome offers installing before the app has loaded, so keep the offer for the Install button.
 window.addEventListener("beforeinstallprompt", function(e) {
@@ -45,15 +45,15 @@ window.addEventListener("beforeinstallprompt", function(e) {
 
 <script src="engine/optimizer.js?v=2.4.0"></script>
 <script src="engine/productionAnalyzer.js?v=2.4.0"></script>
-<script src="engine/layoutOptimizer.js?v=2.9.5"></script>
+<script src="engine/layoutOptimizer.js?v=2.9.6"></script>
 
 <script src="engine/wasteEngine.js?v=2.4.0"></script>
 <script src="engine/costingEngine.js?v=2.5.0"></script>
-<script src="engine/multiTagEngine.js?v=2.9.5"></script>
-<script src="engine/tagShape.js?v=2.9.5"></script>
-<script src="engine/sizeReader.js?v=2.9.5"></script>
-<script src="engine/layoutPdf.js?v=2.9.5"></script>
-<script src="engine/orderSet.js?v=2.9.5"></script>
+<script src="engine/multiTagEngine.js?v=2.9.6"></script>
+<script src="engine/tagShape.js?v=2.9.6"></script>
+<script src="engine/sizeReader.js?v=2.9.6"></script>
+<script src="engine/layoutPdf.js?v=2.9.6"></script>
+<script src="engine/orderSet.js?v=2.9.6"></script>
 <script src="engine/layoutRegressionTests.js?v=2.4.0"></script>
 
 <script type="text/babel" data-presets="react">
@@ -2723,10 +2723,18 @@ function TagCostingCalculator() {
       });
     } catch (e) { console.error("ORDER SET ERROR:", e); return null; }
   }
+  // Only offer layouts worth a look: at most 12 points more waste than the least
+  // wasteful one. The first (cheapest) layout always stays.
+  var LAYOUT_WASTE_SLACK = 12;
+  function usefulLayouts(cands) {
+    if (!cands || cands.length < 2) return cands || [];
+    var low = Math.min.apply(null, cands.map(function(c) { return Number(c.wastePct) || 0; }));
+    return cands.filter(function(c, i) { return i === 0 || (Number(c.wastePct) || 0) <= low + LAYOUT_WASTE_SLACK; });
+  }
   function showSetJob(res, i) {
     var job = res && res.jobs[i];
     setSetJobIdx(i);
-    setLayoutCandidates(job ? job.result.candidates : []);
+    setLayoutCandidates(job ? usefulLayouts(job.result.candidates) : []);
     setCalc(job ? job.result.cost : null);
     setAltIdx(0);
   }
@@ -2773,6 +2781,7 @@ function TagCostingCalculator() {
         return { candidates: [], calcResult: null };
       }
 
+      cands = usefulLayouts(cands);
       var idx = typeof chosenIdx === "number" && chosenIdx >= 0 && chosenIdx < cands.length ? chosenIdx : 0;
       var costObj = costForCandidate(cands[idx]);
 
