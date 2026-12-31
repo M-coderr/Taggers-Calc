@@ -1279,8 +1279,8 @@ function generateMultiTagLayouts(sheetL, sheetW, tagsList, overlapIn, marginIn, 
     }
     // Column search: the die as columns left to right, each a stack of blocks
     // (as dies are made by hand). Depth-first, with an area bound and a step budget.
-    function packCols(need, W, L, budget) {
-      var WW = W + g, LL = L + g, steps = 0;
+    function packCols(need, W, L, budget, msLimit) {
+      var WW = W + g, LL = L + g, steps = 0, stopAt = Date.now() + (msLimit || 400);
       var shapesByT = tg.map(function(tt, t) {
         var out = [];
         var orients = Math.abs(tt.l - tt.w) < EPS ? [0] : [0, 1];
@@ -1305,6 +1305,7 @@ function generateMultiTagLayouts(sheetL, sheetW, tagsList, overlapIn, marginIn, 
       var rem = need.slice(), placed = [], failed = {};
       function dfs(x, cw, ch) {
         if (++steps > budget) return false;
+        if ((steps & 1023) === 0 && Date.now() > stopAt) { steps = budget + 1; return false; }
         var left = 0;
         for (var t = 0; t < T; t++) left += rem[t] * unitArea[t];
         if (left <= EPS) return true;
@@ -1354,6 +1355,12 @@ function generateMultiTagLayouts(sheetL, sheetW, tagsList, overlapIn, marginIn, 
       return null;
     }
 
+    var packDeadline = Date.now() + 2500;
+    function bestSheetsSoFar() {
+      var m = Infinity;
+      candidates.forEach(function(cd) { if (cd.sheetsNeeded > 0 && cd.sheetsNeeded < m) m = cd.sheetsNeeded; });
+      return m;
+    }
     for (var ni = 1; ni <= 8; ni++) {
       for (var mi = 1; mi <= 8; mi++) {
         var pW = sheetW / ni, pL = sheetL / mi, P = ni * mi;
@@ -1382,7 +1389,9 @@ function generateMultiTagLayouts(sheetL, sheetW, tagsList, overlapIn, marginIn, 
           var nd = needFor(hi - 1);
           if (nd.join() === needFor(hi).join()) { hi--; continue; }
           if (nd.reduce(function(x, y) { return x + y; }, 0) > 40) break;
-          var better = packTry(nd, W, L, 200) || packCols(nd, W, L, 150000);
+          // The slow column search only where it could beat the best layout so far.
+          var better = packTry(nd, W, L, 200);
+          if (!better && hi - 1 < bestSheetsSoFar() && Date.now() < packDeadline) better = packCols(nd, W, L, 3000000, 700);
           if (!better) break;
           plan = better; hi--;
         }
