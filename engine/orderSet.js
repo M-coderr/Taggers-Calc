@@ -110,7 +110,8 @@ function costOrderPieceAlone(piece, paper, base, geo) {
 function costOrderPiecesCombo(pieces, paper, base, geo) {
   var print = pieces[0].print || {};
   var params = Object.assign({}, base, print, { sheetRate: paper.rate, tagShape: null, flashCut: false });
-  var list = pieces.map(function(p, i) { return { id: "s" + i, name: p.name, l: p.l, w: p.w, qty: pieceQty(p, base), crease: !!p.crease, shape: p.shape && !p.shape.isRect ? p.shape : null, noShare: !straightEdged(p.shape) }; });
+  // Cavities are sized to the quantity to print: the order plus wastage (200 per 5,000), as for a single job.
+  var list = pieces.map(function(p, i) { var q = pieceQty(p, base); return { id: "s" + i, name: p.name, l: p.l, w: p.w, qty: q + Math.floor(q / 5000) * 200, crease: !!p.crease, shape: p.shape && !p.shape.isRect ? p.shape : null, noShare: !straightEdged(p.shape) }; });
   var fOff = params.printMethod === "offset" ? geo.feedOffset : [0, 0];
   var fHand = params.printMethod === "hand" ? geo.feedHand : [0, 0];
   // Tags of the same piece may share cut lines in small groups (2 or a 2 x 2 block), never
