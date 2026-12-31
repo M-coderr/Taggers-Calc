@@ -182,6 +182,31 @@ function getSlotFactorPairs(slots) {
  * The engine calculates the cavity ratio, tests multipliers (1x, 2x...),
  * packs blocks onto pieces, and evaluates complete job nesting.
  */
+// How untidy a die is (lower is tidier): 10 per group of one piece's tags (blocks of
+// the same piece side by side, a gap apart, count as one group), plus 1 per distinct
+// column and row position used.
+function layoutTidiness(blocks, gutter) {
+  var n = blocks.length, parent = [];
+  for (var i = 0; i < n; i++) parent.push(i);
+  function find(i) { while (parent[i] !== i) { parent[i] = parent[parent[i]]; i = parent[i]; } return i; }
+  var near = (gutter || 0) + 0.02;
+  for (var a = 0; a < n; a++) for (var b = a + 1; b < n; b++) {
+    var A = blocks[a], B = blocks[b];
+    // Same piece, or another piece of the same size and sharing, forms one grid.
+    if (A.tagIndex !== B.tagIndex && !(Math.abs(A.tagL - B.tagL) < 0.01 && Math.abs(A.tagW - B.tagW) < 0.01 && !!A.sharedCut === !!B.sharedCut)) continue;
+    var ax1 = A.xOffset + A.spanW, ay1 = A.yOffset + A.spanL, bx1 = B.xOffset + B.spanW, by1 = B.yOffset + B.spanL;
+    var gx = Math.max(A.xOffset - bx1, B.xOffset - ax1), gy = Math.max(A.yOffset - by1, B.yOffset - ay1);
+    if ((gx <= near && gy < -0.01) || (gy <= near && gx < -0.01)) parent[find(a)] = find(b);
+  }
+  var groups = {}, xs = {}, ys = {};
+  for (var c = 0; c < n; c++) {
+    groups[find(c)] = 1;
+    xs[Math.round(blocks[c].xOffset * 20)] = 1;
+    ys[Math.round(blocks[c].yOffset * 20)] = 1;
+  }
+  return Object.keys(groups).length * 10 + Object.keys(xs).length + Object.keys(ys).length;
+}
+
 function generateMultiTagLayouts(sheetL, sheetW, tagsList, overlapIn, marginIn, feedOffset, feedHand, options) {
   if (!sheetL || !sheetW || sheetL <= 0 || sheetW <= 0) return [];
   if (!tagsList || !Array.isArray(tagsList) || tagsList.length === 0) return [];
@@ -865,8 +890,9 @@ function generateMultiTagLayouts(sheetL, sheetW, tagsList, overlapIn, marginIn, 
       return nameByTag[tIdx] + " (" + slotsByTag[tIdx] + " UP)";
     });
     var k = cfg.ni + "x" + cfg.mi + "|" + cfg.formation + (cfg.keySuffix || "") + "|" + cfg.multiplier + "x|" + descParts.join("+");
-    if (seen[k]) return;
-    seen[k] = true;
+    var tidy = layoutTidiness(cfg.blocks, gutter);
+    var prevCand = seen[k];
+    if (prevCand && !(prevCand.cleanScore > tidy)) return;
 
     var guillotineCuts = (cfg.ni - 1) + (cfg.mi - 1);
     var MAX_CUTS = 14;
@@ -897,7 +923,7 @@ function generateMultiTagLayouts(sheetL, sheetW, tagsList, overlapIn, marginIn, 
 
     var dieCategory = cfg.totalPieces === 1 ? "Bigger Die (1 pc)" : ("Smaller Die (" + cfg.totalPieces + " pcs)");
 
-    candidates.push({
+    var candObj = {
       isMultiTag: true,
       multiplier: cfg.multiplier,
       formation: cfg.formation,
@@ -968,7 +994,10 @@ function generateMultiTagLayouts(sheetL, sheetW, tagsList, overlapIn, marginIn, 
         isMixed: false,
         dieCategory: dieCategory
       }
-    });
+    };
+    candObj.cleanScore = tidy;
+    if (prevCand) candidates[candidates.indexOf(prevCand)] = candObj; else candidates.push(candObj);
+    seen[k] = candObj;
   }
   // ---------------------------------------------------------------
   // Strip packer. The die is built from columns ("strips") of one tag
@@ -1279,7 +1308,7 @@ function generateMultiTagLayouts(sheetL, sheetW, tagsList, overlapIn, marginIn, 
     }
     // Column search: the die as columns left to right, each a stack of blocks
     // (as dies are made by hand). Depth-first, with an area bound and a step budget.
-    function packCols(need, W, L, budget, msLimit) {
+    function packCols(need, W, L, budget, msLimit, maxBlocks) {
       var WW = W + g, LL = L + g, steps = 0, stopAt = Date.now() + (msLimit || 400);
       var shapesByT = tg.map(function(tt, t) {
         var out = [];
@@ -1316,7 +1345,12 @@ function generateMultiTagLayouts(sheetL, sheetW, tagsList, overlapIn, marginIn, 
         for (var t = 0; t < T; t++) left += rem[t] * unitArea[t];
         if (left <= EPS) return true;
         if (left > (WW - x - cw) * LL + cw * (LL - ch - shH) + (cw - sw) * shH + EPS) return false;
-        var key = rem.join(",") + "|" + Math.round((x + cw) * 1000) + "|" + Math.round(cw * 1000) + "|" + Math.round(ch * 1000) + "|" + Math.round(sw * 1000) + "|" + Math.round(shH * 1000);
+        if (maxBlocks) {
+          var still = 0;
+          for (var t3 = 0; t3 < T; t3++) if (rem[t3] > 0) still++;
+          if (placed.length + still > maxBlocks) return false;
+        }
+        var key = (maxBlocks ? placed.length + "#" : "") + rem.join(",") + "|" + Math.round((x + cw) * 1000) + "|" + Math.round(cw * 1000) + "|" + Math.round(ch * 1000) + "|" + Math.round(sw * 1000) + "|" + Math.round(shH * 1000);
         if (failed[key]) return false;
         for (var t2 = 0; t2 < T; t2++) {
           if (rem[t2] <= 0) continue;
@@ -1349,7 +1383,7 @@ function generateMultiTagLayouts(sheetL, sheetW, tagsList, overlapIn, marginIn, 
       var tgSave = tg;
       tg = tg.map(function(t) { return Object.assign({}, t, { l: t.w, w: t.l }); });
       var r;
-      try { r = packCols(need, L, W, 3000000, 700); } finally { tg = tgSave; }
+      try { r = packCols(need, L, W, arguments[3] || 3000000, arguments[4] || 700, arguments[5]); } finally { tg = tgSave; }
       if (!r) return null;
       return r.map(function(pc) {
         return Object.assign({}, pc, { x: pc.y, y: pc.x, tx: pc.ty, ty: pc.tx, a: pc.b, b: pc.a, pa: pc.pb, pb: pc.pa, fw: pc.fh, fh: pc.fw });
@@ -1408,6 +1442,27 @@ function generateMultiTagLayouts(sheetL, sheetW, tagsList, overlapIn, marginIn, 
           if (!better) break;
           plan = better; hi--;
         }
+        // Several layouts of the same counts (greedy, columns, rows): each is offered,
+        // and the tidiest is kept where they cost the same.
+        var plans = [plan], needHi = needFor(hi);
+        // Tidiest first: one block per piece, then one more block at a time.
+        var nPieces = needHi.filter(function(v) { return v > 0; }).length;
+        // Plain grids (no common cut) first, as on a hand-set die; then with shared cuts.
+        var tgAll = tg;
+        [false, true].forEach(function(allowShare) {
+          if (plans.length > 1) return;
+          tg = allowShare ? tgAll : tgAll.map(function(t) { return Object.assign({}, t, { sh: false, pair: false }); });
+          try {
+            for (var K = nPieces; K <= nPieces + 4 && Date.now() < packDeadline; K++) {
+              var tidyC = packCols(needHi, W, L, 300000, 150, K);
+              var tidyR = packRows(needHi, W, L, 300000, 150, K);
+              if (tidyC) plans.push(tidyC);
+              if (tidyR) plans.push(tidyR);
+              if (tidyC || tidyR) break;
+            }
+          } finally { tg = tgAll; }
+        });
+        plans.forEach(function(plan) {
         var blocks = [], idNext = {}, slotsByT = {}, maxX = 0, maxY = 0;
         // A repeated pair is drawn as one block per pair.
         var units = [];
@@ -1454,6 +1509,7 @@ function generateMultiTagLayouts(sheetL, sheetW, tagsList, overlapIn, marginIn, 
           totalSlotsThisM: blocks.reduce(function(x, b) { return x + b.slots; }, 0),
           keySuffix: "f"
         });
+        });
       }
     }
   }
@@ -1489,6 +1545,8 @@ function generateMultiTagLayouts(sheetL, sheetW, tagsList, overlapIn, marginIn, 
   }
   candidates.sort(function(a, b) {
     if (costParams && Math.abs(a.jobCost - b.jobCost) > 0.5) return a.jobCost - b.jobCost;
+    // Same cost: the tidier die (pieces kept together, tags in line) is easier to make and pack.
+    if (costParams && Math.abs((a.cleanScore || 0) - (b.cleanScore || 0)) >= 5) return (a.cleanScore || 0) - (b.cleanScore || 0);
     if (b.totalTagsPerSheet !== a.totalTagsPerSheet) return b.totalTagsPerSheet - a.totalTagsPerSheet;
     if (Math.abs(b.utilization - a.utilization) > 1.0) return b.utilization - a.utilization;
     if (a.totalPieces !== b.totalPieces) return a.totalPieces - b.totalPieces;
