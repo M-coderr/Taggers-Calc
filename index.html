@@ -9,7 +9,7 @@
 <link rel="manifest" href="lib/app/manifest.json" />
 <link rel="icon" href="lib/app/icon-192.png" />
 <link rel="apple-touch-icon" href="lib/app/icon-180.png" />
-<link rel="stylesheet" href="styles.css?v=2.8.3" />
+<link rel="stylesheet" href="styles.css?v=2.8.4" />
 <script>
 // Chrome offers installing before the app has loaded, so keep the offer for the Install button.
 window.addEventListener("beforeinstallprompt", function(e) {
@@ -45,15 +45,15 @@ window.addEventListener("beforeinstallprompt", function(e) {
 
 <script src="engine/optimizer.js?v=2.4.0"></script>
 <script src="engine/productionAnalyzer.js?v=2.4.0"></script>
-<script src="engine/layoutOptimizer.js?v=2.8.3"></script>
+<script src="engine/layoutOptimizer.js?v=2.8.4"></script>
 
 <script src="engine/wasteEngine.js?v=2.4.0"></script>
 <script src="engine/costingEngine.js?v=2.5.0"></script>
-<script src="engine/multiTagEngine.js?v=2.8.3"></script>
-<script src="engine/tagShape.js?v=2.8.3"></script>
-<script src="engine/sizeReader.js?v=2.8.3"></script>
-<script src="engine/layoutPdf.js?v=2.8.3"></script>
-<script src="engine/orderSet.js?v=2.8.3"></script>
+<script src="engine/multiTagEngine.js?v=2.8.4"></script>
+<script src="engine/tagShape.js?v=2.8.4"></script>
+<script src="engine/sizeReader.js?v=2.8.4"></script>
+<script src="engine/layoutPdf.js?v=2.8.4"></script>
+<script src="engine/orderSet.js?v=2.8.4"></script>
 <script src="engine/layoutRegressionTests.js?v=2.4.0"></script>
 
 <script type="text/babel" data-presets="react">
@@ -635,8 +635,8 @@ function LayoutPreview(props) {
                 ? ("Die Board: " + lpFmt(dPL) + " × " + lpFmt(dPW) + " | Combo Die: " + (props.multiTagsList ? props.multiTagsList.length : 0) + " Tags (" + (props.selectedC ? (props.selectedC.upsPerTag || 1) : 1) + " UP each, " + (props.selectedC ? props.selectedC.tagsPerPieceNominal : optTagsPerPiece) + " UP total) | " + dateStr)
                 : ("Die Board: " + lpFmt(dPL) + " × " + lpFmt(dPW) + " | Tag: " + lpFmt(tL) + " × " + lpFmt(tW) + " | " + singleDieTagCount + " Tags/Die | " + dateStr))
             : (props.isMultiTag
-                ? ("Sheet: " + lpFmt(sL) + " × " + lpFmt(sW) + " | Combo Die: " + (props.multiTagsList ? props.multiTagsList.length : 0) + " Tags (" + (props.selectedC ? (props.selectedC.upsPerTag || 1) : 1) + " UP each, " + (props.selectedC ? props.selectedC.tagsPerPieceNominal : optTagsPerPiece) + " UP total) | Overlap: " + lpFmt(overlap) + " | " + (!isHandFeed ? ("Offset Margin: 0.6\"/0.5\" (Printable: " + lpFmt(pm.usableL) + " × " + lpFmt(pm.usableW) + "\")") : ("Margin: " + lpFmt(margin) + "\"")) + " | " + dateStr)
-                : ("Sheet: " + lpFmt(sL) + " × " + lpFmt(sW) + " | Tag: " + lpFmt(tL) + " × " + lpFmt(tW) + " | Overlap: " + lpFmt(overlap) + " | " + (!isHandFeed ? ("Offset Margin: 0.6\"/0.5\" (Printable: " + lpFmt(pm.usableL) + " × " + lpFmt(pm.usableW) + "\")") : ("Margin: " + lpFmt(margin) + "\"")) + " | " + dateStr))
+                ? ("Sheet: " + lpFmt(sL) + " × " + lpFmt(sW) + " | Combo Die: " + (props.multiTagsList ? props.multiTagsList.length : 0) + " Tags (" + (props.selectedC ? (props.selectedC.upsPerTag || 1) : 1) + " UP each, " + (props.selectedC ? props.selectedC.tagsPerPieceNominal : optTagsPerPiece) + " UP total) | " + (!isHandFeed ? ("Offset Margin: 0.6\"/0.5\" (Printable: " + lpFmt(pm.usableL) + " × " + lpFmt(pm.usableW) + "\")") : ("Margin: " + lpFmt(margin) + "\"")) + " | " + dateStr)
+                : ("Sheet: " + lpFmt(sL) + " × " + lpFmt(sW) + " | Tag: " + lpFmt(tL) + " × " + lpFmt(tW) + " | " + (!isHandFeed ? ("Offset Margin: 0.6\"/0.5\" (Printable: " + lpFmt(pm.usableL) + " × " + lpFmt(pm.usableW) + "\")") : ("Margin: " + lpFmt(margin) + "\"")) + " | " + dateStr))
           }
         </span>
       </div>
@@ -698,8 +698,8 @@ function LayoutPreview(props) {
                   ? ("Die Board: " + lpFmt(dPL) + " × " + lpFmt(dPW) + " | Combo Die: " + (props.multiTagsList ? props.multiTagsList.length : 0) + " Tags (" + (props.selectedC ? (props.selectedC.formationLabel || (props.selectedC.totalSlots + " UP")) : "") + ") | " + dateStr)
                   : ("Die Board: " + lpFmt(dPL) + " × " + lpFmt(dPW) + " | Tag: " + lpFmt(tL) + " × " + lpFmt(tW) + " | " + singleDieTagCount + " Tags/Die | " + dateStr))
               : (props.isMultiTag
-                  ? ("Sheet: " + lpFmt(sL) + " × " + lpFmt(sW) + " | Combo Die: " + (props.multiTagsList ? props.multiTagsList.length : 0) + " Tags (" + (props.selectedC ? (props.selectedC.formationLabel || (props.selectedC.totalSlots + " UP")) : "") + ") | Overlap: " + lpFmt(overlap) + " | " + (!isHandFeed ? ("Offset Margin: 0.6\"/0.5\" (Printable: " + lpFmt(pm.usableL) + " × " + lpFmt(pm.usableW) + "\")") : ("Margin: " + lpFmt(margin) + "\"")) + " | " + dateStr)
-                  : ("Sheet: " + lpFmt(sL) + " × " + lpFmt(sW) + " | Tag: " + lpFmt(tL) + " × " + lpFmt(tW) + " | Overlap: " + lpFmt(overlap) + " | " + (!isHandFeed ? ("Offset Margin: 0.6\"/0.5\" (Printable: " + lpFmt(pm.usableL) + " × " + lpFmt(pm.usableW) + "\")") : ("Margin: " + lpFmt(margin) + "\"")) + " | " + dateStr))
+                  ? ("Sheet: " + lpFmt(sL) + " × " + lpFmt(sW) + " | Combo Die: " + (props.multiTagsList ? props.multiTagsList.length : 0) + " Tags (" + (props.selectedC ? (props.selectedC.formationLabel || (props.selectedC.totalSlots + " UP")) : "") + ") | " + (!isHandFeed ? ("Offset Margin: 0.6\"/0.5\" (Printable: " + lpFmt(pm.usableL) + " × " + lpFmt(pm.usableW) + "\")") : ("Margin: " + lpFmt(margin) + "\"")) + " | " + dateStr)
+                  : ("Sheet: " + lpFmt(sL) + " × " + lpFmt(sW) + " | Tag: " + lpFmt(tL) + " × " + lpFmt(tW) + " | " + (!isHandFeed ? ("Offset Margin: 0.6\"/0.5\" (Printable: " + lpFmt(pm.usableL) + " × " + lpFmt(pm.usableW) + "\")") : ("Margin: " + lpFmt(margin) + "\"")) + " | " + dateStr))
             }
           </span>
         </div>
