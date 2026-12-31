@@ -9,7 +9,7 @@
 <link rel="manifest" href="lib/app/manifest.json" />
 <link rel="icon" href="lib/app/icon-192.png" />
 <link rel="apple-touch-icon" href="lib/app/icon-180.png" />
-<link rel="stylesheet" href="styles.css?v=2.9.0" />
+<link rel="stylesheet" href="styles.css?v=2.9.1" />
 <script>
 // Chrome offers installing before the app has loaded, so keep the offer for the Install button.
 window.addEventListener("beforeinstallprompt", function(e) {
@@ -45,15 +45,15 @@ window.addEventListener("beforeinstallprompt", function(e) {
 
 <script src="engine/optimizer.js?v=2.4.0"></script>
 <script src="engine/productionAnalyzer.js?v=2.4.0"></script>
-<script src="engine/layoutOptimizer.js?v=2.9.0"></script>
+<script src="engine/layoutOptimizer.js?v=2.9.1"></script>
 
 <script src="engine/wasteEngine.js?v=2.4.0"></script>
 <script src="engine/costingEngine.js?v=2.5.0"></script>
-<script src="engine/multiTagEngine.js?v=2.9.0"></script>
-<script src="engine/tagShape.js?v=2.9.0"></script>
-<script src="engine/sizeReader.js?v=2.9.0"></script>
-<script src="engine/layoutPdf.js?v=2.9.0"></script>
-<script src="engine/orderSet.js?v=2.9.0"></script>
+<script src="engine/multiTagEngine.js?v=2.9.1"></script>
+<script src="engine/tagShape.js?v=2.9.1"></script>
+<script src="engine/sizeReader.js?v=2.9.1"></script>
+<script src="engine/layoutPdf.js?v=2.9.1"></script>
+<script src="engine/orderSet.js?v=2.9.1"></script>
 <script src="engine/layoutRegressionTests.js?v=2.4.0"></script>
 
 <script type="text/babel" data-presets="react">
@@ -3444,23 +3444,6 @@ function TagCostingCalculator() {
         <div className="db-frame">
         <header className="db-bar">
           <h1 className="tc-title">Coster</h1>
-          {phone ? (
-          <nav className="db-nav" aria-label="Main">
-              <span className="tc-user-badge"><Users /> {session.name}</span>
-              {isOwner && (<>
-                <button className={"tc-dash-btn" + (ownerView === "calculator" ? " tc-dash-btn-active" : "")} onClick={function() { setOwnerView("calculator"); }}><Layers /> Calculator</button>
-                <button className={"tc-dash-btn" + (ownerView === "sheets" ? " tc-dash-btn-active" : "")} onClick={function() { setOwnerView("sheets"); }}><Layers /> {phone ? "Sheets" : "Sheet Catalogue"}</button>
-                <button className={"tc-dash-btn" + (ownerView === "rates" ? " tc-dash-btn-active" : "")} onClick={function() { setOwnerView("rates"); }}><Calculator /> Rates</button>
-                <button className={"tc-dash-btn" + (ownerView === "agents" ? " tc-dash-btn-active" : "")} onClick={function() { setOwnerView("agents"); }}><Users /> {phone ? "Agents" : "Manage Agents"}</button>
-                <button className={"tc-dash-btn" + (ownerView === "history" ? " tc-dash-btn-active" : "")} onClick={function() { setOwnerView("history"); }}><History /> {phone ? "History" : "Quote History"}</button>
-              </>)}
-              {!isOwner && (<>
-                <button className={"tc-dash-btn" + (agentView === "calculator" ? " tc-dash-btn-active" : "")} onClick={function() { setAgentView("calculator"); }}><Percent /> New Quote</button>
-                <button className={"tc-dash-btn" + (agentView === "history" ? " tc-dash-btn-active" : "")} onClick={function() { setAgentView("history"); }}><History /> {phone ? "History" : "Quote History"}</button>
-              </>)}
-              <button className="tc-dash-btn db-logout" onClick={handleLogout}><X /> Logout</button>
-            </nav>
-          ) : (
           <nav className="db-nav" aria-label="Main">
             <span className="tc-user-badge"><Users /> {session.name}</span>
             <button className={"tc-dash-btn" + (activeView === "calculator" ? " tc-dash-btn-active" : "")} onClick={function() { if (isOwner) setOwnerView("calculator"); else setAgentView("calculator"); setMenuOpen(false); }}>{isOwner ? <><Layers /> Calculator</> : <><Percent /> New Quote</>}</button>
@@ -3479,7 +3462,6 @@ function TagCostingCalculator() {
               )}
             </div>
           </nav>
-          )}
         </header>
         <InstallBar />
         {syncError && <div className="db-sync-error" role="alert"><span>Problem with the online data: {syncError}</span><button type="button" onClick={function() { setSyncError(""); }}>Close</button></div>}

@@ -1927,20 +1927,15 @@ html, body {
   .tc-login-field input { font-size: 16px; min-height: 46px; }
   .tc-login-btn { min-height: 48px; }
 
-  /* Name and logout on top, every page in one row below */
-  .db-bar { gap: 0 2px; padding: 4px 4px 0; }
-  .db-nav { display: contents; }
-  .db-bar .tc-title { order: 1; flex: 1 1 auto; padding-left: 10px; }
-  .db-nav .tc-user-badge { order: 2; font-size: 14px; max-width: 45vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  /* One row: Coster, name, Calculator and the menu */
+  .db-bar { gap: 6px; padding: 6px 10px; flex-wrap: nowrap; }
+  .db-bar .tc-title { flex: 1 1 auto; min-width: 0; }
+  .db-nav { flex-wrap: nowrap; gap: 4px; min-width: 0; }
+  .db-nav .tc-user-badge { font-size: 14px; max-width: 28vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 0 4px; }
   .db-nav .tc-user-badge svg { display: none; }
-  .db-nav .db-logout { order: 3; min-height: 44px; padding: 0 10px; font-size: 14px; }
-  .db-bar::after { content: ""; order: 4; flex: 0 0 100%; }
-  .db-nav .tc-dash-btn:not(.db-logout) {
-    order: 5; flex: 1 1 0; min-width: 0; min-height: 52px; padding: 4px 2px;
-    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
-    font-size: 14px; line-height: 1.2;
-  }
-  .db-nav .tc-dash-btn:not(.db-logout) svg { width: 18px; height: 18px; }
+  .db-nav .tc-dash-btn { min-height: 44px; padding: 0 10px; font-size: 14px; white-space: nowrap; }
+  .db-bar .db-menu { position: fixed; top: 64px; right: 10px; left: auto; width: min(320px, calc(100vw - 20px)); min-width: 0; }
+  .db-bar .db-menu-item { min-height: 48px; font-size: 16px; }
 
   /* Text sizes: nothing under 14px */
   .tc-login-sub, .tc-login-field label { font-size: 15px; }
