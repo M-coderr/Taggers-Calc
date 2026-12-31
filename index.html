@@ -9,7 +9,7 @@
 <link rel="manifest" href="lib/app/manifest.json" />
 <link rel="icon" href="lib/app/icon-192.png" />
 <link rel="apple-touch-icon" href="lib/app/icon-180.png" />
-<link rel="stylesheet" href="styles.css?v=2.7.3" />
+<link rel="stylesheet" href="styles.css?v=2.7.4" />
 <script>
 // Chrome offers installing before the app has loaded, so keep the offer for the Install button.
 window.addEventListener("beforeinstallprompt", function(e) {
@@ -45,15 +45,15 @@ window.addEventListener("beforeinstallprompt", function(e) {
 
 <script src="engine/optimizer.js?v=2.4.0"></script>
 <script src="engine/productionAnalyzer.js?v=2.4.0"></script>
-<script src="engine/layoutOptimizer.js?v=2.7.3"></script>
+<script src="engine/layoutOptimizer.js?v=2.7.4"></script>
 
 <script src="engine/wasteEngine.js?v=2.4.0"></script>
 <script src="engine/costingEngine.js?v=2.5.0"></script>
-<script src="engine/multiTagEngine.js?v=2.7.3"></script>
-<script src="engine/tagShape.js?v=2.7.3"></script>
-<script src="engine/sizeReader.js?v=2.7.3"></script>
-<script src="engine/layoutPdf.js?v=2.7.3"></script>
-<script src="engine/orderSet.js?v=2.7.3"></script>
+<script src="engine/multiTagEngine.js?v=2.7.4"></script>
+<script src="engine/tagShape.js?v=2.7.4"></script>
+<script src="engine/sizeReader.js?v=2.7.4"></script>
+<script src="engine/layoutPdf.js?v=2.7.4"></script>
+<script src="engine/orderSet.js?v=2.7.4"></script>
 <script src="engine/layoutRegressionTests.js?v=2.4.0"></script>
 
 <script type="text/babel" data-presets="react">
@@ -3611,8 +3611,10 @@ function TagCostingCalculator() {
 
                 {displayCandidate && setJob && setJob.kind === "combo" && (function() {
                   var hasShape = setJob.result.list.some(function(t) { return t.shape; });
-                  var text = setJob.result.shared ? (hasShape ? "Common cut used: tags of the same rectangular piece share cut lines; shaped pieces keep a gap all round."
-                      : "Common cut used: tags of the same piece share cut lines.")
+                  var pairs = setJob.result.candidate && setJob.result.candidate.blocks
+                    ? setJob.result.candidate.blocks.filter(function(b) { return b.sharedCut && b.slots > 1; }).length : 0;
+                  var text = pairs > 0 ? "Common cut in pairs only: " + pairs + " pair" + (pairs === 1 ? "" : "s") + " of tags share one cut line per die, easy to separate and pack."
+                      + (hasShape ? " Shaped pieces keep a gap all round." : "")
                     : "No common cut: every tag is cut on its own.";
                   return <div className="tc-auto-note lp-cut-note" role="note"><Scissors /> {text}</div>;
                 })()}

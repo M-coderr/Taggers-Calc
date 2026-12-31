@@ -187,6 +187,7 @@ function generateMultiTagLayouts(sheetL, sheetW, tagsList, overlapIn, marginIn, 
   if (!tagsList || !Array.isArray(tagsList) || tagsList.length === 0) return [];
 
   var removeSameTagBleed = false;
+  var pairCut = false;
   var costParams = null;
   var overridePieces = false;
   var manualPiecesPerSheet = 0;
@@ -194,6 +195,8 @@ function generateMultiTagLayouts(sheetL, sheetW, tagsList, overlapIn, marginIn, 
     removeSameTagBleed = options;
   } else if (options && typeof options === "object") {
     if (typeof options.removeSameTagBleed === "boolean") removeSameTagBleed = options.removeSameTagBleed;
+    // pairCut: common cut joins at most two tags (easier to separate and pack by hand).
+    if (options.pairCut && removeSameTagBleed) { pairCut = true; removeSameTagBleed = false; }
     if (options.costParams && typeof options.costParams === "object") costParams = options.costParams;
     if (options.overridePieces) {
       overridePieces = true;
@@ -1178,7 +1181,7 @@ function generateMultiTagLayouts(sheetL, sheetW, tagsList, overlapIn, marginIn, 
     var g = gutter;
     var tg = activeTags.map(function(t) {
       return { l: Number(t.l), w: Number(t.w), qty: Math.max(1, Math.round(Number(t.qty) || 5000)),
-        sh: !!removeSameTagBleed && !t.noShare };
+        sh: !!removeSameTagBleed && !t.noShare, pair: pairCut && !t.noShare };
     });
     function span(n, size, sh) { return n * size + (n - 1) * (sh ? 0 : g); }
 
@@ -1187,9 +1190,11 @@ function generateMultiTagLayouts(sheetL, sheetW, tagsList, overlapIn, marginIn, 
       var free = [{ x: 0, y: 0, w: W + g, h: L + g }];
       var rem = need.slice(), placed = [];
       var guard = 0;
+      var top = typeof strategy === "object" && strategy.k > 1 ? [] : null;
       while (rem.some(function(r) { return r > 0; })) {
         if (++guard > 80) return null;
         var best = null;
+        if (top) top.length = 0;
         for (var t = 0; t < T; t++) {
           if (rem[t] <= 0) continue;
           var tt = tg[t];
@@ -1199,11 +1204,26 @@ function generateMultiTagLayouts(sheetL, sheetW, tagsList, overlapIn, marginIn, 
             var tx = o ? tt.l : tt.w, ty = o ? tt.w : tt.l;
             var maxA = 0; while (span(maxA + 1, tx, tt.sh) <= W + EPS) maxA++;
             var maxB = 0; while (span(maxB + 1, ty, tt.sh) <= L + EPS) maxB++;
+            var shapes = [];
             for (var a = 1; a <= Math.min(maxA, rem[t]); a++) {
-             var bTop = Math.min(maxB, Math.floor(rem[t] / a));
-             // Fixed passes try only the tallest block; retries try every height.
-             for (var b = bTop; b >= (typeof strategy === "object" ? 1 : bTop) && b >= 1; b--) {
-              var fw = span(a, tx, tt.sh) + g, fh = span(b, ty, tt.sh) + g, cnt = a * b;
+              var bTop = Math.min(maxB, Math.floor(rem[t] / a));
+              // Fixed passes try only the tallest block; retries try every height.
+              for (var b = bTop; b >= (typeof strategy === "object" ? 1 : bTop) && b >= 1; b--) shapes.push({ a: a, b: b, sh: tt.sh });
+            }
+            // Pair cut: two tags sharing one cut line, side by side or one above the other.
+            // Pairs can repeat in rows and columns, with a gap between pairs.
+            if (tt.pair && rem[t] >= 2) {
+              [[2, 1], [1, 2]].forEach(function(u) {
+                var uw = span(u[0], tx, true) + g, uh = span(u[1], ty, true) + g;
+                var mpa = Math.floor((W + g + EPS) / uw), mpb = Math.floor((L + g + EPS) / uh);
+                for (var pa = 1; pa <= mpa; pa++) for (var pb = 1; pb <= mpb; pb++)
+                  if (2 * pa * pb <= rem[t]) shapes.push({ a: u[0], b: u[1], sh: true, pa: pa, pb: pb });
+              });
+            }
+            for (var si = 0; si < shapes.length; si++) {
+              var a = shapes[si].a, b = shapes[si].b, bsh = shapes[si].sh, pa = shapes[si].pa || 1, pb = shapes[si].pb || 1;
+              if (span(a, tx, bsh) > W + EPS || span(b, ty, bsh) > L + EPS) continue;
+              var fw = pa * (span(a, tx, bsh) + g), fh = pb * (span(b, ty, bsh) + g), cnt = a * b * pa * pb;
               for (var fi = 0; fi < free.length; fi++) {
                 var f = free[fi];
                 if (fw > f.w + EPS || fh > f.h + EPS) continue;
@@ -1214,18 +1234,24 @@ function generateMultiTagLayouts(sheetL, sheetW, tagsList, overlapIn, marginIn, 
                 else if (strategy === 1) sc = [ss, -cnt, f.y, f.x];
                 else if (strategy === 2) sc = [-cnt, f.y, f.x, ss];
                 else sc = [-(fw * fh), ss, f.y, f.x];
+                if (top) top.push({ sc: sc[0], t: t, o: o, a: a, b: b, pa: pa, pb: pb, sh: bsh, tx: tx, ty: ty, x: f.x, y: f.y, fw: fw, fh: fh, cnt: cnt });
                 var better = !best;
                 if (!better) for (var k = 0; k < sc.length; k++) {
                   if (sc[k] < best.sc[k] - EPS) { better = true; break; }
                   if (sc[k] > best.sc[k] + EPS) break;
                 }
-                if (better) best = { sc: sc, t: t, o: o, a: a, b: b, tx: tx, ty: ty, x: f.x, y: f.y, fw: fw, fh: fh, cnt: cnt };
+                if (better) best = { sc: sc, t: t, o: o, a: a, b: b, pa: pa, pb: pb, sh: bsh, tx: tx, ty: ty, x: f.x, y: f.y, fw: fw, fh: fh, cnt: cnt };
               }
-             }
             }
           }
         }
         if (!best) return null;
+        if (top && top.length > 1) {
+          // Randomised retry: take one of the k best moves (distinct blocks), not always the best.
+          top.sort(function(p1, p2) { return p1.sc - p2.sc; });
+          var pickN = Math.min(strategy.k, top.length);
+          best = top[Math.floor(strategy.rnd() * pickN)];
+        }
         placed.push(best);
         rem[best.t] -= best.cnt;
         // Max-rects split of every free space the block overlaps.
@@ -1251,12 +1277,77 @@ function generateMultiTagLayouts(sheetL, sheetW, tagsList, overlapIn, marginIn, 
       for (var st = 0; st < 4; st++) { var r = pack(need, W, L, st); if (r) return r; }
       return null;
     }
+    // Column search: the die as columns left to right, each a stack of blocks
+    // (as dies are made by hand). Depth-first, with an area bound and a step budget.
+    function packCols(need, W, L, budget) {
+      var WW = W + g, LL = L + g, steps = 0;
+      var shapesByT = tg.map(function(tt, t) {
+        var out = [];
+        var orients = Math.abs(tt.l - tt.w) < EPS ? [0] : [0, 1];
+        orients.forEach(function(o) {
+          var tx = o ? tt.l : tt.w, ty = o ? tt.w : tt.l;
+          function add(a, b, sh, pa, pb) {
+            var fw = pa * (span(a, tx, sh) + g), fh = pb * (span(b, ty, sh) + g);
+            if (fw <= WW + EPS && fh <= LL + EPS) out.push({ t: t, o: o, a: a, b: b, sh: sh, pa: pa, pb: pb, tx: tx, ty: ty, fw: fw, fh: fh, cnt: a * b * pa * pb, area: fw * fh });
+          }
+          for (var a = 1; a <= need[t]; a++) for (var b = 1; a * b <= need[t]; b++) add(a, b, tt.sh, 1, 1);
+          if (tt.pair) for (var pa = 1; 2 * pa <= need[t]; pa++) for (var pb = 1; 2 * pa * pb <= need[t]; pb++) { add(2, 1, true, pa, pb); add(1, 2, true, pa, pb); }
+        });
+        out.sort(function(x, y) { return y.cnt - x.cnt || y.area - x.area; });
+        return out;
+      });
+      // Smallest footprint per tag, to bound the area still needed.
+      var unitArea = tg.map(function(tt, t) {
+        var m = Infinity;
+        shapesByT[t].forEach(function(sp) { m = Math.min(m, sp.area / sp.cnt); });
+        return m;
+      });
+      var rem = need.slice(), placed = [], failed = {};
+      function dfs(x, cw, ch) {
+        if (++steps > budget) return false;
+        var left = 0;
+        for (var t = 0; t < T; t++) left += rem[t] * unitArea[t];
+        if (left <= EPS) return true;
+        if (left > (WW - x - cw) * LL + cw * (LL - ch) + EPS) return false;
+        // The same counts left in the same space failed before (reached in another order).
+        var key = rem.join(",") + "|" + Math.round((x + cw) * 1000) + "|" + Math.round(cw * 1000) + "|" + Math.round(ch * 1000);
+        if (failed[key]) return false;
+        for (var t2 = 0; t2 < T; t2++) {
+          if (rem[t2] <= 0) continue;
+          var list = shapesByT[t2];
+          for (var i = 0; i < list.length; i++) {
+            var sp = list[i];
+            if (sp.cnt > rem[t2]) continue;
+            // In the open column (no wider than it), or as the first block of a new column.
+            var inCol = cw > 0 && sp.fw <= cw + EPS && ch + sp.fh <= LL + EPS;
+            var newCol = x + cw + sp.fw <= WW + EPS;
+            if (inCol) {
+              placed.push({ sp: sp, x: x, y: ch }); rem[t2] -= sp.cnt;
+              if (dfs(x, cw, ch + sp.fh)) return true;
+              placed.pop(); rem[t2] += sp.cnt;
+            }
+            if (newCol) {
+              placed.push({ sp: sp, x: x + cw, y: 0 }); rem[t2] -= sp.cnt;
+              if (dfs(x + cw, sp.fw, sp.fh)) return true;
+              placed.pop(); rem[t2] += sp.cnt;
+            }
+            if (steps > budget) return false;
+          }
+        }
+        failed[key] = true;
+        return false;
+      }
+      var okd = dfs(0, 0, 0);
+      if (!okd) return null;
+      return placed.map(function(pl) { return Object.assign({}, pl.sp, { x: pl.x, y: pl.y }); });
+    }
     // Seeded retries with varied preferences: same result every time for the same job.
     function packTry(need, W, L, tries) {
       var seed = 12345;
       function rnd() { seed = (seed * 1103515245 + 12345) % 2147483648; return seed / 2147483648; }
       for (var i = 0; i < tries; i++) {
-        var w = { c: rnd() * 4, s: rnd() * 2, y: rnd() * 0.5, x: rnd() * 0.5, a: -rnd() * 0.3, t: (rnd() - 0.5) * 2, o: (rnd() - 0.5) * 2 };
+        var w = { c: rnd() * 4, s: rnd() * 2, y: rnd() * 0.5, x: rnd() * 0.5, a: -rnd() * 0.3, t: (rnd() - 0.5) * 2, o: (rnd() - 0.5) * 2,
+          k: i < tries / 3 ? 1 : 3, rnd: rnd };
         var r = pack(need, W, L, w);
         if (r) return r;
       }
@@ -1291,12 +1382,20 @@ function generateMultiTagLayouts(sheetL, sheetW, tagsList, overlapIn, marginIn, 
           var nd = needFor(hi - 1);
           if (nd.join() === needFor(hi).join()) { hi--; continue; }
           if (nd.reduce(function(x, y) { return x + y; }, 0) > 40) break;
-          var better = packTry(nd, W, L, 150);
+          var better = packTry(nd, W, L, 200) || packCols(nd, W, L, 150000);
           if (!better) break;
           plan = better; hi--;
         }
         var blocks = [], idNext = {}, slotsByT = {}, maxX = 0, maxY = 0;
+        // A repeated pair is drawn as one block per pair.
+        var units = [];
         plan.forEach(function(pc) {
+          var pa = pc.pa || 1, pb = pc.pb || 1;
+          var uw = span(pc.a, pc.tx, pc.sh) + g, uh = span(pc.b, pc.ty, pc.sh) + g;
+          for (var ia = 0; ia < pa; ia++) for (var ib = 0; ib < pb; ib++)
+            units.push(Object.assign({}, pc, { x: pc.x + ia * uw, y: pc.y + ib * uh, cnt: pc.a * pc.b }));
+        });
+        units.forEach(function(pc) {
           var tt = tg[pc.t], tObj = activeTags[pc.t];
           var b = {
             tagIndex: pc.t,
@@ -1305,13 +1404,13 @@ function generateMultiTagLayouts(sheetL, sheetW, tagsList, overlapIn, marginIn, 
             tagColor: getMultiTagColor(pc.t),
             targetQty: tt.qty,
             slots: pc.cnt, count: pc.cnt,
-            sharedCut: tt.sh,
+            sharedCut: pc.sh,
             crease: !!tObj.crease,
             idStart: idNext[pc.t] || 0,
             tagL: pc.ty, tagW: pc.tx, rows: pc.b, cols: pc.a,
-            cutL: tt.sh ? pc.ty : pc.ty + 2 * actualOverlap,
-            cutW: tt.sh ? pc.tx : pc.tx + 2 * actualOverlap,
-            spanL: span(pc.b, pc.ty, tt.sh), spanW: span(pc.a, pc.tx, tt.sh),
+            cutL: pc.sh ? pc.ty : pc.ty + 2 * actualOverlap,
+            cutW: pc.sh ? pc.tx : pc.tx + 2 * actualOverlap,
+            spanL: span(pc.b, pc.ty, pc.sh), spanW: span(pc.a, pc.tx, pc.sh),
             xOffset: pc.x, yOffset: pc.y,
             gapsRemovedL: 0, gapsRemovedW: 0
           };

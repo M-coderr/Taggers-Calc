@@ -99,12 +99,13 @@ function costOrderPiecesCombo(pieces, paper, base, geo) {
   var list = pieces.map(function(p, i) { return { id: "s" + i, name: p.name, l: p.l, w: p.w, qty: base.orderQty, crease: !!p.crease, shape: p.shape && !p.shape.isRect ? p.shape : null, noShare: !!(p.shape && !p.shape.isRect) }; });
   var fOff = params.printMethod === "offset" ? geo.feedOffset : [0, 0];
   var fHand = params.printMethod === "hand" ? geo.feedHand : [0, 0];
-  // Rectangles of the same piece may share cut lines (common cut); a shaped piece
-  // (round, notched) keeps a gap all round. Both ways are tried; the cheaper is kept.
+  // Two tags of the same rectangular piece may share one cut line (a pair), never
+  // longer runs: punched sheets are separated and packed by hand. A shaped piece
+  // (round, notched) keeps a gap all round. With and without pairs are tried; the cheaper is kept.
   var best = null;
   [false, true].forEach(function(shared) {
     var cands = generateMultiTagLayouts(paper.l, paper.w, list, geo.overlapIn, geo.marginIn, fOff, fHand, {
-      removeSameTagBleed: shared, overridePieces: false, manualPiecesPerSheet: 1, costParams: params,
+      removeSameTagBleed: shared, pairCut: true, overridePieces: false, manualPiecesPerSheet: 1, costParams: params,
     });
     if (!cands || !cands.length) return;
     var cost = computeMultiTagCosts(cands[0], list, Object.assign({}, params, { removeSameTagBleed: shared }));
