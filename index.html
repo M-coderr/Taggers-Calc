@@ -9,7 +9,7 @@
 <link rel="manifest" href="lib/app/manifest.json" />
 <link rel="icon" href="lib/app/icon-192.png" />
 <link rel="apple-touch-icon" href="lib/app/icon-180.png" />
-<link rel="stylesheet" href="styles.css?v=2.8.0" />
+<link rel="stylesheet" href="styles.css?v=2.8.1" />
 <script>
 // Chrome offers installing before the app has loaded, so keep the offer for the Install button.
 window.addEventListener("beforeinstallprompt", function(e) {
@@ -45,15 +45,15 @@ window.addEventListener("beforeinstallprompt", function(e) {
 
 <script src="engine/optimizer.js?v=2.4.0"></script>
 <script src="engine/productionAnalyzer.js?v=2.4.0"></script>
-<script src="engine/layoutOptimizer.js?v=2.8.0"></script>
+<script src="engine/layoutOptimizer.js?v=2.8.1"></script>
 
 <script src="engine/wasteEngine.js?v=2.4.0"></script>
 <script src="engine/costingEngine.js?v=2.5.0"></script>
-<script src="engine/multiTagEngine.js?v=2.8.0"></script>
-<script src="engine/tagShape.js?v=2.8.0"></script>
-<script src="engine/sizeReader.js?v=2.8.0"></script>
-<script src="engine/layoutPdf.js?v=2.8.0"></script>
-<script src="engine/orderSet.js?v=2.8.0"></script>
+<script src="engine/multiTagEngine.js?v=2.8.1"></script>
+<script src="engine/tagShape.js?v=2.8.1"></script>
+<script src="engine/sizeReader.js?v=2.8.1"></script>
+<script src="engine/layoutPdf.js?v=2.8.1"></script>
+<script src="engine/orderSet.js?v=2.8.1"></script>
 <script src="engine/layoutRegressionTests.js?v=2.4.0"></script>
 
 <script type="text/babel" data-presets="react">
@@ -1990,7 +1990,7 @@ function OrderSetField(props) {
             {!props.single && <div className="tc-row">
               <label className="tc-field"><span className="tc-field-label">Paper</span>
                 <select className="tc-agent-select" value={p.paperKey} onChange={function(e) { update(i, { paperKey: e.target.value }); }}>
-                  <option value="">Same as Sheet & material</option>
+                  <option value="">Same sheet</option>
                   {paperOpts.map(function(o) { return <option key={o.key} value={o.key}>{o.label}</option>; })}
                 </select>
               </label>
@@ -3302,6 +3302,7 @@ function TagCostingCalculator() {
     : (jobMode === "single" && (Number(tagL) <= 0 || Number(tagW) <= 0)) ? "Enter the tag size to start."
     : (jobMode === "set" && orderPieces.length === 0) ? "Add the pieces of the order to start."
     : (jobMode === "set" && orderPieces.some(function(p) { return !(Number(p.l) > 0 && Number(p.w) > 0); })) ? "Enter the size of every piece to start."
+    : (jobMode === "set" && !setPapers.map[defaultSetPaper] && orderPieces.some(function(p) { return !p.paperKey; })) ? (isOwner ? "Enter the sheet size to start." : "Pick a sheet number to start.")
     : (jobMode === "set" && orderPieces.some(function(p) { return !setPapers.map[p.paperKey || defaultSetPaper]; })) ? "Pick the paper for every piece to start." : "";
 
   var visibleHistory = quoteHistory;
