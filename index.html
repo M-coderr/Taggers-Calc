@@ -9,7 +9,7 @@
 <link rel="manifest" href="lib/app/manifest.json" />
 <link rel="icon" href="lib/app/icon-192.png" />
 <link rel="apple-touch-icon" href="lib/app/icon-180.png" />
-<link rel="stylesheet" href="styles.css?v=2.9.8" />
+<link rel="stylesheet" href="styles.css?v=2.9.9" />
 <script>
 // Chrome offers installing before the app has loaded, so keep the offer for the Install button.
 window.addEventListener("beforeinstallprompt", function(e) {
@@ -45,15 +45,15 @@ window.addEventListener("beforeinstallprompt", function(e) {
 
 <script src="engine/optimizer.js?v=2.4.0"></script>
 <script src="engine/productionAnalyzer.js?v=2.4.0"></script>
-<script src="engine/layoutOptimizer.js?v=2.9.8"></script>
+<script src="engine/layoutOptimizer.js?v=2.9.9"></script>
 
 <script src="engine/wasteEngine.js?v=2.4.0"></script>
 <script src="engine/costingEngine.js?v=2.5.0"></script>
-<script src="engine/multiTagEngine.js?v=2.9.8"></script>
-<script src="engine/tagShape.js?v=2.9.8"></script>
-<script src="engine/sizeReader.js?v=2.9.8"></script>
-<script src="engine/layoutPdf.js?v=2.9.8"></script>
-<script src="engine/orderSet.js?v=2.9.8"></script>
+<script src="engine/multiTagEngine.js?v=2.9.9"></script>
+<script src="engine/tagShape.js?v=2.9.9"></script>
+<script src="engine/sizeReader.js?v=2.9.9"></script>
+<script src="engine/layoutPdf.js?v=2.9.9"></script>
+<script src="engine/orderSet.js?v=2.9.9"></script>
 <script src="engine/layoutRegressionTests.js?v=2.4.0"></script>
 
 <script type="text/babel" data-presets="react">
@@ -2063,19 +2063,29 @@ function OrderSetField(props) {
               {pieces.length === 1 && (p.l > 0 || p.w > 0 || p.shape) && <button type="button" className="tc-multi-tag-del" onClick={function() { setArt(null); setErr(""); setPieces([newPiece(0)]); }} aria-label="Clear this tag"><X size={14} /></button>}
             </div>
             <div className="tc-row">
-              <Field label="Length"><NumberInput value={p.l} onChange={function(v) { update(i, { l: v, sizeNote: null, trimmedFrom: null, noTrim: false }); }} suffix="in" /></Field>
-              <Field label="Width"><NumberInput value={p.w} onChange={function(v) { update(i, { w: v, sizeNote: null, trimmedFrom: null, noTrim: false }); }} suffix="in" /></Field>
+              <Field label="Length"><NumberInput value={p.l} onChange={function(v) { update(i, { l: v, sizeNote: null, trimmedFrom: null, noTrim: false, trimOffer: null }); }} suffix="in" /></Field>
+              <Field label="Width"><NumberInput value={p.w} onChange={function(v) { update(i, { w: v, sizeNote: null, trimmedFrom: null, noTrim: false, trimOffer: null }); }} suffix="in" /></Field>
             </div>
-            {p.trimmedFrom && (function() {
-              var t = p.trimmedFrom, side = function(mm) { return (mm / 2) + " mm each side"; };
+            {(p.trimmedFrom || p.trimOffer) && (function() {
+              var t = p.trimmedFrom || p.trimOffer.tf, side = function(mm) { return (mm / 2) + " mm each side"; };
               var what = t.dl && t.dw ? (t.dl === t.dw ? side(t.dl) + " on both sizes" : "length " + side(t.dl) + ", width " + side(t.dw)) : t.dl ? "length " + side(t.dl) : "width " + side(t.dw);
+              // Full size chosen: keep Coster's trimmed size on offer, to switch back.
+              if (!p.trimmedFrom) return (
+                <div className="tc-trim-note tc-trim-offer" role="note">
+                  <Scissors size={16} />
+                  <span><strong>Coster's trimmed size:</strong> {p.trimOffer.l} × {p.trimOffer.w}" ({what}){t.why ? " " + t.why : ""}. Full size in use.</span>
+                  <button type="button" onClick={function() {
+                    setPieces(pieces.map(function(q) { return q.trimOffer ? Object.assign({}, q, { l: q.trimOffer.l, w: q.trimOffer.w, trimmedFrom: q.trimOffer.tf, trimOffer: null, noTrim: false }) : q; }));
+                  }}>{pieces.length > 1 ? "Use trimmed sizes" : "Use trimmed size"}</button>
+                </div>
+              );
               return (
                 <div className="tc-trim-note" role="status">
                   <Scissors size={16} />
                   <span><strong>{pieces.length > 1 ? p.name + " trimmed by Coster" : "Tag trimmed by Coster"}</strong> from {t.l} × {t.w}" to {p.l} × {p.w}" ({what}){t.why ? " " + t.why : ""}.</span>
                   <button type="button" onClick={function() {
                     // A set is trimmed as a whole: put every piece back.
-                    setPieces(pieces.map(function(q) { return q.trimmedFrom ? Object.assign({}, q, { l: q.trimmedFrom.l, w: q.trimmedFrom.w, trimmedFrom: null, noTrim: true }) : Object.assign({}, q, { noTrim: true }); }));
+                    setPieces(pieces.map(function(q) { return q.trimmedFrom ? Object.assign({}, q, { l: q.trimmedFrom.l, w: q.trimmedFrom.w, trimmedFrom: null, noTrim: true, trimOffer: { l: q.l, w: q.w, tf: q.trimmedFrom } }) : Object.assign({}, q, { noTrim: true }); }));
                   }}>{pieces.length > 1 ? "Use full sizes" : "Use full size"}</button>
                 </div>
               );
