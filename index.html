@@ -9,7 +9,7 @@
 <link rel="manifest" href="lib/app/manifest.json" />
 <link rel="icon" href="lib/app/icon-192.png" />
 <link rel="apple-touch-icon" href="lib/app/icon-180.png" />
-<link rel="stylesheet" href="styles.css?v=2.9.7" />
+<link rel="stylesheet" href="styles.css?v=2.9.8" />
 <script>
 // Chrome offers installing before the app has loaded, so keep the offer for the Install button.
 window.addEventListener("beforeinstallprompt", function(e) {
@@ -45,15 +45,15 @@ window.addEventListener("beforeinstallprompt", function(e) {
 
 <script src="engine/optimizer.js?v=2.4.0"></script>
 <script src="engine/productionAnalyzer.js?v=2.4.0"></script>
-<script src="engine/layoutOptimizer.js?v=2.9.7"></script>
+<script src="engine/layoutOptimizer.js?v=2.9.8"></script>
 
 <script src="engine/wasteEngine.js?v=2.4.0"></script>
 <script src="engine/costingEngine.js?v=2.5.0"></script>
-<script src="engine/multiTagEngine.js?v=2.9.7"></script>
-<script src="engine/tagShape.js?v=2.9.7"></script>
-<script src="engine/sizeReader.js?v=2.9.7"></script>
-<script src="engine/layoutPdf.js?v=2.9.7"></script>
-<script src="engine/orderSet.js?v=2.9.7"></script>
+<script src="engine/multiTagEngine.js?v=2.9.8"></script>
+<script src="engine/tagShape.js?v=2.9.8"></script>
+<script src="engine/sizeReader.js?v=2.9.8"></script>
+<script src="engine/layoutPdf.js?v=2.9.8"></script>
+<script src="engine/orderSet.js?v=2.9.8"></script>
 <script src="engine/layoutRegressionTests.js?v=2.4.0"></script>
 
 <script type="text/babel" data-presets="react">
@@ -2084,9 +2084,16 @@ function OrderSetField(props) {
             {p.sizeNote === "check" && <span className="tc-field-hint tc-shape-err">Size read from the artwork, but the drawing's proportions differ. Check it.</span>}
             {p.sizeNote === "none" && <span className="tc-field-hint tc-shape-err">No size found for this piece. Type it in.</span>}
             {!props.single && <label className="tc-field"><span className="tc-field-label">Paper</span>
-                <Picker value={p.paperKey} title={"Paper for " + p.name} placeholder="Same sheet" onChange={function(v) { update(i, { paperKey: v }); }}
-                  options={[{ value: "", label: "Same sheet" }].concat(paperOpts.map(function(o) { return { value: o.key, label: o.label }; }))} />
+                <Picker value={p.paperKey} title={"Paper for " + p.name} placeholder="Same sheet" onChange={function(v) { update(i, v === "custom" && !p.cust ? { paperKey: v, cust: { l: 0, w: 0, rate: 0 } } : { paperKey: v }); }}
+                  options={[{ value: "", label: "Same sheet" }].concat(paperOpts.map(function(o) { return { value: o.key, label: o.label }; }), [{ value: "custom", label: "Custom sheet", sub: "Type its size and rate" }])} />
               </label>}
+            {!props.single && p.paperKey === "custom" && (
+              <div className="tc-row3">
+                <Field label="Sheet length"><NumberInput value={(p.cust || {}).l || 0} onChange={function(v) { update(i, { cust: Object.assign({}, p.cust, { l: v }) }); }} suffix="in" /></Field>
+                <Field label="Sheet width"><NumberInput value={(p.cust || {}).w || 0} onChange={function(v) { update(i, { cust: Object.assign({}, p.cust, { w: v }) }); }} suffix="in" /></Field>
+                <Field label="Sheet rate"><NumberInput value={(p.cust || {}).rate || 0} onChange={function(v) { update(i, { cust: Object.assign({}, p.cust, { rate: v }) }); }} suffix="Rs/sheet" /></Field>
+              </div>
+            )}
             {!props.single && <Field label="Quantity of this piece"><NumberInput value={p.qty || ""} onChange={function(v) { update(i, { qty: v }); }} placeholder="Same as order" /></Field>}
             <Toggle checked={!!p.crease} onChange={function(v) { update(i, { crease: v }); }} onLabel="Folding tag: crease line in the middle" offLabel="Flat tag, no fold" />
           </div>
@@ -2693,8 +2700,20 @@ function TagCostingCalculator() {
     setTagShape(p.shape || null);
     if (p.shape && !p.shape.isRect) setCutMethod("die");
   }, [orderPieces, wantMode]);
+  // A piece on its own custom sheet: pieces with the same custom size and rate share
+  // one paper (and may share a die).
+  function pieceCustKey(p) {
+    var c = p.cust || {};
+    return "custom:" + (Number(c.l) || 0) + "x" + (Number(c.w) || 0) + "@" + (Number(c.rate) || 0);
+  }
+  function piecePaperKey(p) { return p.paperKey === "custom" ? pieceCustKey(p) : (p.paperKey || defaultSetPaper); }
   var setPapers = useMemo(function() {
     var map = {}, opts = [];
+    orderPieces.forEach(function(p) {
+      var c = p.cust || {};
+      if (p.paperKey !== "custom" || !(Number(c.l) > 0 && Number(c.w) > 0 && Number(c.rate) > 0)) return;
+      map[pieceCustKey(p)] = { l: Number(c.l), w: Number(c.w), rate: Number(c.rate), label: "Custom " + c.l + '" × ' + c.w + '"' };
+    });
     if ((isOwner || (customSheet && Number(sheetRate) > 0)) && Number(sheetL) > 0 && Number(sheetW) > 0) {
       map.main = { l: Number(sheetL), w: Number(sheetW), rate: Number(sheetRate) || 0, label: (isOwner ? "" : "Custom ") + sheetL + '" × ' + sheetW + '"' };
       opts.push({ key: "main", label: (isOwner ? "Sheet above (" : "Custom sheet (") + sheetL + " × " + sheetW + '")' });
@@ -2704,7 +2723,7 @@ function TagCostingCalculator() {
       opts.push({ key: "cat:" + sc.id, label: String(sc.number) + (isOwner ? " (" + sc.l + " × " + sc.w + '")' : "") });
     });
     return { map: map, opts: opts };
-  }, [isOwner, customSheet, sheetL, sheetW, sheetRate, sheetCatalogue]);
+  }, [isOwner, customSheet, sheetL, sheetW, sheetRate, sheetCatalogue, orderPieces]);
   var defaultSetPaper = isOwner || customSheet ? "main" : (selectedSheetId ? "cat:" + selectedSheetId : "");
 
   function runOrderSet(list) {
@@ -2716,7 +2735,7 @@ function TagCostingCalculator() {
       var print = {};
       if (p.lam === "on") print.lamination = true;
       if (p.lam === "off") print.lamination = false;
-      return { name: p.name, l: Number(p.l) || 0, w: Number(p.w) || 0, shape: p.shape && !p.shape.isRect ? p.shape : null, crease: !!p.crease, qty: Number(p.qty) || 0, paperKey: p.paperKey || defaultSetPaper, print: print };
+      return { name: p.name, l: Number(p.l) || 0, w: Number(p.w) || 0, shape: p.shape && !p.shape.isRect ? p.shape : null, crease: !!p.crease, qty: Number(p.qty) || 0, paperKey: piecePaperKey(p), print: print };
     });
     try {
       return costOrderSet(pcs, setPapers.map, base, {
@@ -2933,7 +2952,7 @@ function TagCostingCalculator() {
   // The trimmed set was already costed while looking for the trim: keep that result
   // for the second Calculate, keyed by the piece sizes.
   var setTrimCache = useRef(null);
-  function setSizesKey(list) { return list.map(function(p) { return Number(p.l) + "x" + Number(p.w) + "|" + (p.paperKey || "") + "|" + (Number(p.qty) || 0); }).join(","); }
+  function setSizesKey(list) { return list.map(function(p) { return Number(p.l) + "x" + Number(p.w) + "|" + piecePaperKey(p) + "|" + (Number(p.qty) || 0); }).join(","); }
   function handleCalculateSet() {
     var cached = setTrimCache.current;
     setTrimCache.current = null;
@@ -3072,7 +3091,7 @@ function TagCostingCalculator() {
         "📋 *PIECES*:"
       ];
       orderPieces.forEach(function(p) {
-        var paper = setPapers.map[p.paperKey || defaultSetPaper];
+        var paper = setPapers.map[piecePaperKey(p)];
         setLines.push("• *" + p.name + "*: " + p.l + '" × ' + p.w + '"' + (p.shape && !p.shape.isRect ? " (shaped)" : "") + (paper ? " on " + paper.label : "") + (p.lam === "on" ? ", matt lamination" : p.lam === "off" ? ", no lamination" : ""));
       });
       setLines.push("----------------------------------");
@@ -3528,7 +3547,8 @@ function TagCostingCalculator() {
     : (jobMode === "set" && orderPieces.length === 0) ? "Add the pieces of the order to start."
     : (jobMode === "set" && orderPieces.some(function(p) { return !(Number(p.l) > 0 && Number(p.w) > 0); })) ? "Enter the size of every piece to start."
     : (jobMode === "set" && !setPapers.map[defaultSetPaper] && orderPieces.some(function(p) { return !p.paperKey; })) ? (isOwner || customSheet ? "Enter the sheet size and rate to start." : "Pick a sheet number to start.")
-    : (jobMode === "set" && orderPieces.some(function(p) { return !setPapers.map[p.paperKey || defaultSetPaper]; })) ? "Pick the paper for every piece to start." : "";
+    : (jobMode === "set" && orderPieces.some(function(p) { return p.paperKey === "custom" && !setPapers.map[piecePaperKey(p)]; })) ? "Enter the custom sheet's size and rate for every piece that uses one."
+    : (jobMode === "set" && orderPieces.some(function(p) { return !setPapers.map[piecePaperKey(p)]; })) ? "Pick the paper for every piece to start." : "";
 
   var visibleHistory = quoteHistory;
 
