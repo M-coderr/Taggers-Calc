@@ -9,7 +9,7 @@
 <link rel="manifest" href="lib/app/manifest.json" />
 <link rel="icon" href="lib/app/icon-192.png" />
 <link rel="apple-touch-icon" href="lib/app/icon-180.png" />
-<link rel="stylesheet" href="styles.css?v=2.9.11" />
+<link rel="stylesheet" href="styles.css?v=2.9.12" />
 <script>
 // Chrome offers installing before the app has loaded, so keep the offer for the Install button.
 window.addEventListener("beforeinstallprompt", function(e) {
@@ -45,15 +45,15 @@ window.addEventListener("beforeinstallprompt", function(e) {
 
 <script src="engine/optimizer.js?v=2.4.0"></script>
 <script src="engine/productionAnalyzer.js?v=2.4.0"></script>
-<script src="engine/layoutOptimizer.js?v=2.9.11"></script>
+<script src="engine/layoutOptimizer.js?v=2.9.12"></script>
 
 <script src="engine/wasteEngine.js?v=2.4.0"></script>
 <script src="engine/costingEngine.js?v=2.5.0"></script>
-<script src="engine/multiTagEngine.js?v=2.9.11"></script>
-<script src="engine/tagShape.js?v=2.9.11"></script>
-<script src="engine/sizeReader.js?v=2.9.11"></script>
-<script src="engine/layoutPdf.js?v=2.9.11"></script>
-<script src="engine/orderSet.js?v=2.9.11"></script>
+<script src="engine/multiTagEngine.js?v=2.9.12"></script>
+<script src="engine/tagShape.js?v=2.9.12"></script>
+<script src="engine/sizeReader.js?v=2.9.12"></script>
+<script src="engine/layoutPdf.js?v=2.9.12"></script>
+<script src="engine/orderSet.js?v=2.9.12"></script>
 <script src="engine/layoutRegressionTests.js?v=2.4.0"></script>
 
 <script type="text/babel" data-presets="react">
@@ -4281,6 +4281,13 @@ function TagCostingCalculator() {
                       <tbody>{orderSetPieceCosts(setResult).map(function(p) {
                         return <tr key={p.index}><th scope="row">{p.name}</th><td>{inr(p.cost)}</td><td>{inr(p.price)}</td></tr>;
                       })}</tbody>
+                      {(function() {
+                        var cost = setResult.jobs.reduce(function(a, j) { return a + (j.result.cost.subtotal || 0); }, 0);
+                        return <tfoot>
+                          {setResult.qty > 0 && <tr><th scope="row">Per set</th><td>{inr(cost / setResult.qty)}</td><td>{inr(setResult.perSet)}</td></tr>}
+                          <tr><th scope="row">Order total</th><td>{inr(cost)}</td><td>{inr(setResult.total)}</td></tr>
+                        </tfoot>;
+                      })()}
                     </table>}
                     {!isOwner && <div className="db-price-btns">
                       <button type="button" className="db-solid" onClick={handleShareWhatsApp}><Share2 size={16} /> WhatsApp</button>

@@ -1790,6 +1790,8 @@ html, body {
 .db-piece-costs thead th { font-weight: 400; }
 .db-piece-costs tbody tr { border-top: 1px solid rgba(10, 34, 68, 0.3); }
 .db-piece-costs tbody th, .db-piece-costs td { font-weight: 600; }
+.db-piece-costs tfoot tr:first-child { border-top: 2px solid rgba(10, 34, 68, 0.8); }
+.db-piece-costs tfoot th, .db-piece-costs tfoot td { font-weight: 700; }
 .db-price-btns { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .db-price button {
   min-height: 46px; padding: 0 12px; border: 2px solid var(--db-ground); background: transparent; color: var(--db-ground);
