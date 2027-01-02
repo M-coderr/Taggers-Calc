@@ -89,9 +89,24 @@ function pieceBase(p, base) {
   return Object.assign({}, base, { orderQty: p.qty, productionQty: p.qty + Math.floor(p.qty / 5000) * 200 });
 }
 
+// A piece's own advanced options: { feedOffset, feedHand, pieces }, each optional.
+// pieces is the exact number of pieces to cut a sheet into; 0 leaves it to Coster.
+function pieceGeo(p, geo) {
+  var a = p.adv || {};
+  return Object.assign({}, geo, { feedOffset: a.feedOffset || geo.feedOffset, feedHand: a.feedHand || geo.feedHand, pieces: a.pieces || 0 });
+}
+function noFitText(p, paper, base, geo) {
+  var g = pieceGeo(p, geo);
+  if (!p.adv) return p.name + " does not fit on " + paper.label;
+  var feed = (Object.assign({}, base, p.print || {}).printMethod === "offset" ? g.feedOffset : g.feedHand).join(" × ") + '"';
+  return p.name + " has no layout on " + paper.label + (g.pieces ? " with " + g.pieces + (g.pieces === 1 ? " piece" : " pieces") + " a sheet" : "") + " within the " + feed + " machine limit. Change its advanced layout options";
+}
+
 function costOrderPieceAlone(piece, paper, base, geo) {
   base = pieceBase(piece, base);
+  geo = pieceGeo(piece, geo);
   var params = Object.assign({}, base, piece.print || {}, {
+    onlyPiecesPerSheet: geo.pieces,
     sheetRate: paper.rate,
     tagShape: piece.shape && !piece.shape.isRect ? piece.shape : null,
     flashCut: false,
@@ -109,6 +124,7 @@ function costOrderPieceAlone(piece, paper, base, geo) {
 // nested on combo dies yet.
 function costOrderPiecesCombo(pieces, paper, base, geo) {
   var print = pieces[0].print || {};
+  geo = pieceGeo(pieces[0], geo); // the same for every piece of the group
   var params = Object.assign({}, base, print, { sheetRate: paper.rate, tagShape: null, flashCut: false });
   // Cavities are sized to the quantity to print: the order plus wastage (200 per 5,000), as for a single job.
   var list = pieces.map(function(p, i) { var q = pieceQty(p, base); return { id: "s" + i, name: p.name, l: p.l, w: p.w, qty: q + Math.floor(q / 5000) * 200, crease: !!p.crease, shape: p.shape && !p.shape.isRect ? p.shape : null, noShare: !straightEdged(p.shape) }; });
@@ -120,7 +136,7 @@ function costOrderPiecesCombo(pieces, paper, base, geo) {
   var best = null;
   [false, true].forEach(function(shared) {
     var cands = generateMultiTagLayouts(paper.l, paper.w, list, geo.overlapIn, geo.marginIn, fOff, fHand, {
-      removeSameTagBleed: shared, pairCut: true, overridePieces: false, manualPiecesPerSheet: 1, costParams: params,
+      removeSameTagBleed: shared, pairCut: true, overridePieces: geo.pieces > 0, manualPiecesPerSheet: geo.pieces, costParams: params,
     });
     if (!cands || !cands.length) return;
     var cost = computeMultiTagCosts(cands[0], list, Object.assign({}, params, { removeSameTagBleed: shared }));
@@ -138,7 +154,7 @@ function costOrderSet(pieces, papers, base, geo) {
   var groups = [], errors = [];
   pieces.forEach(function(p, i) {
     p.index = i;
-    var key = p.paperKey + "|" + JSON.stringify(p.print || {});
+    var key = p.paperKey + "|" + JSON.stringify(p.print || {}) + "|" + JSON.stringify(p.adv || {});
     var g = groups.find(function(x) { return x.key === key; });
     if (g) g.pieces.push(p); else groups.push({ key: key, paperKey: p.paperKey, pieces: [p] });
   });
@@ -161,7 +177,7 @@ function costOrderSet(pieces, papers, base, geo) {
         note: aloneOk ? "One shared die is cheaper than separate dies." : "One shared die.", altPrice: aloneOk ? aloneTotal : null });
     } else {
       alone.forEach(function(a) {
-        if (!a.r) { errors.push(a.piece.name + " does not fit on " + paper.label); return; }
+        if (!a.r) { errors.push(noFitText(a.piece, paper, gBase, geo)); return; }
         jobs.push({ kind: "single", paper: paper, paperKey: g.paperKey, pieces: [a.piece], result: a.r,
           note: g.pieces.length > 1 ? (combo ? "Separate dies are cheaper than one shared die." : (comboNote ? "Shaped pieces get their own die." : "")) : "",
           altPrice: combo && g.pieces.length > 1 ? combo.cost.sellingPrice : null });

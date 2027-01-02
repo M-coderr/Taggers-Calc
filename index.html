@@ -9,7 +9,7 @@
 <link rel="manifest" href="lib/app/manifest.json" />
 <link rel="icon" href="lib/app/icon-192.png" />
 <link rel="apple-touch-icon" href="lib/app/icon-180.png" />
-<link rel="stylesheet" href="styles.css?v=2.9.9" />
+<link rel="stylesheet" href="styles.css?v=2.9.10" />
 <script>
 // Chrome offers installing before the app has loaded, so keep the offer for the Install button.
 window.addEventListener("beforeinstallprompt", function(e) {
@@ -45,15 +45,15 @@ window.addEventListener("beforeinstallprompt", function(e) {
 
 <script src="engine/optimizer.js?v=2.4.0"></script>
 <script src="engine/productionAnalyzer.js?v=2.4.0"></script>
-<script src="engine/layoutOptimizer.js?v=2.9.9"></script>
+<script src="engine/layoutOptimizer.js?v=2.9.10"></script>
 
 <script src="engine/wasteEngine.js?v=2.4.0"></script>
 <script src="engine/costingEngine.js?v=2.5.0"></script>
-<script src="engine/multiTagEngine.js?v=2.9.9"></script>
-<script src="engine/tagShape.js?v=2.9.9"></script>
-<script src="engine/sizeReader.js?v=2.9.9"></script>
-<script src="engine/layoutPdf.js?v=2.9.9"></script>
-<script src="engine/orderSet.js?v=2.9.9"></script>
+<script src="engine/multiTagEngine.js?v=2.9.10"></script>
+<script src="engine/tagShape.js?v=2.9.10"></script>
+<script src="engine/sizeReader.js?v=2.9.10"></script>
+<script src="engine/layoutPdf.js?v=2.9.10"></script>
+<script src="engine/orderSet.js?v=2.9.10"></script>
 <script src="engine/layoutRegressionTests.js?v=2.4.0"></script>
 
 <script type="text/babel" data-presets="react">
@@ -1731,7 +1731,7 @@ function CostTable(props) {
             ]}
           {row("Foil stamping", inr(c.foilBlockCost || 0) + " block + " + inr(c.foilRunningCost || 0) + " running", money("foilCost"), { off: !props.foil })}
           {row("Embossing", inr(c.embossBlockCost || 0) + " block + " + inr(c.embossRunningCost || 0) + " running", money("embossCost"), { off: !props.emboss })}
-          {row("Transport", "Flat, per order", money("transportCost"))}
+          {row("Transport", props.transportOnOtherJob ? "Charged once, on job 1" : "Flat, per order", money("transportCost"))}
         </tbody>
         <tfoot>
           {row("Total cost", "Actual costing", withTag("subtotal", "costPerTag"))}
@@ -1924,6 +1924,27 @@ function OrderSetField(props) {
     return newPiece(i, { group: gi, shape: shape, l: s ? Math.round(s.a * 1000) / 1000 : 0, w: s ? Math.round(s.b * 1000) / 1000 : 0, sizeNote: s ? (s.ratioOff > 0.15 ? "check" : "read") : "none" });
   }
   function update(i, patch) { setPieces(pieces.map(function(p, k) { return k === i ? Object.assign({}, p, patch) : p; })); }
+  // Advanced layout options of one piece (owner only). Blank boxes follow the machine limits.
+  var advOpen_state = React.useState({}), advOpen = advOpen_state[0], setAdvOpen = advOpen_state[1];
+  function advancedOptions(p, i) {
+    var a = p.adv || {}, open = !!advOpen[p.id], m = props.printMethod === "offset" ? "off" : "hand";
+    var own = Number(a[m + "L"]) > 0 || Number(a[m + "W"]) > 0 || (a.manual && Number(a.pieces) > 0);
+    function set(patch) { update(i, { adv: Object.assign({}, a, patch) }); }
+    return (<>
+      <button type="button" className={"tc-assump-toggle" + (open ? " open" : "")} aria-expanded={open} style={{ marginTop: 0 }} onClick={function() { setAdvOpen(function(o) { var n = Object.assign({}, o); n[p.id] = !open; return n; }); }}>
+        <ChevronDown /> {open ? "Hide" : "Show"} advanced layout options{own ? " (changed)" : ""}
+      </button>
+      {open && <div className="tc-override-box" role="group" aria-label={"Advanced layout options for " + p.name}>
+        <div className="tc-row">
+          <Field label={(m === "off" ? "Offset" : "Screen print") + " max feed"}><NumberInput value={a[m + "L"] || ""} onChange={function(v) { var q = {}; q[m + "L"] = v; set(q); }} placeholder={String(props.feed[0])} suffix="in" /></Field>
+          <Field label="x "><NumberInput value={a[m + "W"] || ""} onChange={function(v) { var q = {}; q[m + "W"] = v; set(q); }} placeholder={String(props.feed[1])} suffix="in" /></Field>
+        </div>
+        <Toggle checked={!!a.manual} onChange={function(v) { set({ manual: v }); }} onLabel="Your own pieces per sheet" offLabel="Coster picks the pieces per sheet" />
+        {a.manual && <Field label="Pieces per sheet"><NumberInput value={a.pieces || ""} onChange={function(v) { set({ pieces: v }); }} min={1} step={1} placeholder="Coster picks" /></Field>}
+        {pieces.length > 1 && <div className="tc-field-hint">For {p.name} only. Pieces share a die only when these options are the same.</div>}
+      </div>}
+    </>);
+  }
   function remove(i) { setPieces(renumber(pieces.filter(function(_, k) { return k !== i; }))); }
 
   function onFile(e) {
@@ -2106,6 +2127,7 @@ function OrderSetField(props) {
             )}
             {!props.single && <Field label="Quantity of this piece"><NumberInput value={p.qty || ""} onChange={function(v) { update(i, { qty: v }); }} placeholder="Same as order" /></Field>}
             <Toggle checked={!!p.crease} onChange={function(v) { update(i, { crease: v }); }} onLabel="Folding tag: crease line in the middle" offLabel="Flat tag, no fold" />
+            {props.advanced && !props.single && advancedOptions(p, i)}
           </div>
         );
       })}
@@ -2697,6 +2719,16 @@ function TagCostingCalculator() {
     return computeCosts(layoutObj, buildSingleCostParams(oIn, mIn));
   }
 
+  // Cost of one layout of an order-set job, with the inputs that job was priced with:
+  // its own paper rate, quantity and lamination, and transport only on the first job.
+  function costForSetJob(job, cand) {
+    if (job.kind === "combo") return computeMultiTagCosts(cand, job.result.list, job.result.params);
+    return computeCosts(Object.assign({}, cand, {
+      autoPiecesPerSheet: cand.totalPieces,
+      isRotated: cand.optimization ? cand.optimization.isTagRotated : false,
+    }), job.result.params);
+  }
+
   // Papers an order-set piece can use: the sheet above (owner) and the catalogue.
   // One tag list for every order: one flat tag is costed as a single tag (flash cut
   // possible); two or more, or a folding tag, as an order set.
@@ -2741,11 +2773,22 @@ function TagCostingCalculator() {
     var mIn = mm2in(Number(insideMarginMM) || 0);
     var base = buildSingleCostParams(oIn, mIn);
     base.flashCut = false; base.tagShape = null;
+    base.overridePieces = false; // each piece has its own setting
+    // A piece's own advanced options; null when it follows the machine limits.
+    function pieceAdv(p) {
+      var a = p.adv, out = {}, m = printMethod === "offset" ? "off" : "hand";
+      if (!isOwner || !a) return null;
+      var std = m === "off" ? [Number(feedOffsetL) || 0, Number(feedOffsetW) || 0] : [Number(feedHandL) || 0, Number(feedHandW) || 0];
+      var feed = [Number(a[m + "L"]) || std[0], Number(a[m + "W"]) || std[1]];
+      if (feed[0] !== std[0] || feed[1] !== std[1]) out[m === "off" ? "feedOffset" : "feedHand"] = feed;
+      if (a.manual && Number(a.pieces) >= 1) out.pieces = Math.floor(Number(a.pieces));
+      return Object.keys(out).length ? out : null;
+    }
     var pcs = (list || orderPieces).map(function(p) {
       var print = {};
       if (p.lam === "on") print.lamination = true;
       if (p.lam === "off") print.lamination = false;
-      return { name: p.name, l: Number(p.l) || 0, w: Number(p.w) || 0, shape: p.shape && !p.shape.isRect ? p.shape : null, crease: !!p.crease, qty: Number(p.qty) || 0, paperKey: piecePaperKey(p), print: print };
+      return { name: p.name, l: Number(p.l) || 0, w: Number(p.w) || 0, shape: p.shape && !p.shape.isRect ? p.shape : null, crease: !!p.crease, qty: Number(p.qty) || 0, paperKey: piecePaperKey(p), print: print, adv: pieceAdv(p) };
     });
     try {
       return costOrderSet(pcs, setPapers.map, base, {
@@ -3058,13 +3101,10 @@ function TagCostingCalculator() {
     if (jobMode === "set") {
       setAltIdx(idx);
       var job = setResult && setResult.jobs[setJobIdx];
-      var cand = job && job.result.candidates[idx];
+      // The list on screen leaves out wasteful layouts, so idx counts in that list.
+      var cand = job && layoutCandidates[idx];
       if (cand) {
-        try {
-          var cost = job.kind === "combo" ? computeMultiTagCosts(cand, job.result.list, job.result.params)
-            : computeCosts(Object.assign({}, cand, { autoPiecesPerSheet: cand.totalPieces, isRotated: cand.optimization ? cand.optimization.isTagRotated : false }), job.result.params);
-          setCalc(cost);
-        } catch (e) {}
+        try { setCalc(costForSetJob(job, cand)); } catch (e) {}
       }
       return;
     }
@@ -3539,16 +3579,18 @@ function TagCostingCalculator() {
     if (setJob.kind !== "single" || !pc.shape) return null;
     return { pts: orientShape(pc.shape, pc.l, pc.w).pts, tagL: pc.l, tagW: pc.w };
   })() : (jobMode === "single" ? previewShape : null);
-  var sheetIsWhole = !!calc && !(displayCandidate && displayCandidate.isMixed) && isWholeSheet(calc.autoPiecesPerSheet, calc.pieceL, calc.pieceW, sheetL, sheetW);
+  var sheetIsWhole = !!calc && !(displayCandidate && displayCandidate.isMixed) && isWholeSheet(calc.autoPiecesPerSheet, calc.pieceL, calc.pieceW, pvSheetL, pvSheetW);
 
   // Cost of every offered layout, side by side (owner only). Any input change clears
   // layoutCandidates, so the costs always belong to the inputs that produced them.
   var layoutCosts = useMemo(function() {
     if (!isOwner || !hasCalculated || !layoutCandidates) return [];
+    // While switching jobs the layouts can still be the previous job's for a moment.
+    if (setJob && setJob.result.candidates.indexOf(layoutCandidates[0]) < 0) return [];
     return layoutCandidates.slice(0, 6).map(function(c) {
-      try { return costForCandidate(c); } catch (e) { console.error("COST TABLE ERROR:", e); return null; }
+      try { return setJob ? costForSetJob(setJob, c) : costForCandidate(c); } catch (e) { console.error("COST TABLE ERROR:", e); return null; }
     });
-  }, [isOwner, hasCalculated, layoutCandidates]);
+  }, [isOwner, hasCalculated, layoutCandidates, setJob]);
 
   // An order set takes its paper from each piece, so the sheet above is not needed.
   var missingInput = !storageReady ? "Loading your rates..." : jobMode !== "set" && !agentSheetOk ? (customSheet ? "Enter the sheet size and rate to start." : "Pick a sheet number to start.")
@@ -3793,7 +3835,7 @@ function TagCostingCalculator() {
                             {isOwner && cardCost > 0 && <span>{inr(cardCost)}</span>}
                           </span>
                           <span>{num(c.totalTagsPerSheet, 0)} tags a sheet, {c.wastePct.toFixed(1)}% waste</span>
-                          <span>{!c.isMixed && isWholeSheet(c.totalPieces, c.pieceL, c.pieceW, sheetL, sheetW)
+                          <span>{!c.isMixed && isWholeSheet(c.totalPieces, c.pieceL, c.pieceW, pvSheetL, pvSheetW)
                             ? "Full sheet, not cut"
                             : <>{c.totalPieces} pc{c.totalPieces === 1 ? "" : "s"} {c.isMixed ? "(mixed offcut)" : "of " + num(c.pieceL, 1) + " × " + num(c.pieceW, 1) + '"'}{c.production ? ", " + c.production.guillotineCuts + (c.production.guillotineCuts === 1 ? " cut" : " cuts") : ""}</>}{pulls ? ", " + num(pulls, 0) + " pulls" : ""}</span>
                           {c.pickLabels && c.pickLabels.length > 0 && <span>{c.pickLabels.join(", ")}</span>}
@@ -3977,7 +4019,8 @@ function TagCostingCalculator() {
               </div>
               <div className={"tc-input-card db-cut-card" + (jobMode === "multi" ? " tc-input-card-wide" : "") + (showAdvancedLayout ? " db-adv-open" : "")}>
               <div className="tc-section-title"><Scissors /> Tags in this order</div>
-              <OrderSetField phone={phone} pieces={orderPieces} setPieces={setOrderPieces} paperOptions={setPapers.opts} defaultPaperKey={defaultSetPaper} single={jobMode !== "set"} />
+              <OrderSetField phone={phone} pieces={orderPieces} setPieces={setOrderPieces} paperOptions={setPapers.opts} defaultPaperKey={defaultSetPaper} single={jobMode !== "set"}
+                advanced={isOwner} printMethod={printMethod} feed={printMethod === "offset" ? [Number(feedOffsetL) || 0, Number(feedOffsetW) || 0] : [Number(feedHandL) || 0, Number(feedHandW) || 0]} />
               {jobMode === "single" ? (
                 <Field label="Cutting">
                   <div className="tc-choice-row" style={{ marginBottom: 0 }}>
@@ -4129,14 +4172,14 @@ function TagCostingCalculator() {
                   <div className="tc-auto-note db-fine"><Info /> {sheetIsWhole ? <>Sheet is printed whole, not cut. It holds </> : <>Sheet cut into <strong>{num(calc.n,0)} x {num(calc.m,0)} = {num(calc.autoPiecesPerSheet, 0)} pieces</strong> ({num(calc.pieceL)}" x {num(calc.pieceW)}" each, to fit the {printMethod} machine). Each piece holds{" "}</>}<strong>{calc.totalSlots} cavities ({calc.itemizedTags ? calc.itemizedTags.length : 0} tags)</strong>{sheetIsWhole ? "." : " - " + num(calc.totalTagsPerSheet,0) + " total tags/sheet."}</div>
                   <div className="tc-field-hint db-fine" style={{ marginBottom: 10 }}>Inlap left over per piece: {num(calc.leftoverL)}" x {num(calc.leftoverW)}"</div>
                 </>)}
-                <button type="button" className={"tc-assump-toggle" + (showAdvancedLayout ? " open" : "")} style={{ marginTop: 0, marginBottom: 10 }} onClick={function() { setShowAdvancedLayout(function(s) { return !s; }); }}><ChevronDown /> {showAdvancedLayout ? "Hide" : "Show"} advanced layout options</button>
+                <button type="button" className={"tc-assump-toggle" + (showAdvancedLayout ? " open" : "")} style={{ marginTop: 0, marginBottom: 10 }} onClick={function() { setShowAdvancedLayout(function(s) { return !s; }); }}><ChevronDown /> {showAdvancedLayout ? "Hide" : "Show"} {jobMode === "set" ? "machine limits for all pieces" : "advanced layout options"}</button>
                 {showAdvancedLayout && (<div className="tc-override-box">
                   <div className="tc-field-hint" style={{ marginBottom: 10 }}>Max feed size - the largest piece each machine can take. Pieces are grouped as large as possible within this limit.</div>
                   <div className="tc-row"><Field label="Offset max feed"><NumberInput value={feedOffsetL} onChange={setFeedOffsetL} suffix="in" /></Field><Field label="x "><NumberInput value={feedOffsetW} onChange={setFeedOffsetW} suffix="in" /></Field></div>
                   <div className="tc-row"><Field label="Screen print max feed"><NumberInput value={feedHandL} onChange={setFeedHandL} suffix="in" /></Field><Field label="x "><NumberInput value={feedHandW} onChange={setFeedHandW} suffix="in" /></Field></div>
                   <div className="tc-field-hint">Minimum piece size for screen print: 6" x 9". Minimum for offset: 12" x 18".</div>
-                  <Toggle checked={overridePieces} onChange={setOverridePieces} onLabel="Overriding pieces per sheet" offLabel="Using app's suggested grouping" />
-                  {overridePieces && <Field label="Pieces per sheet (manual)"><NumberInput value={manualPiecesPerSheet} onChange={setManualPiecesPerSheet} min={0} step={1} /></Field>}
+                  {jobMode !== "set" && <Toggle checked={overridePieces} onChange={setOverridePieces} onLabel="Overriding pieces per sheet" offLabel="Using app's suggested grouping" />}
+                  {jobMode !== "set" && overridePieces && <Field label="Pieces per sheet (manual)"><NumberInput value={manualPiecesPerSheet} onChange={setManualPiecesPerSheet} min={0} step={1} /></Field>}
                 </div>)}
               </>)}
               </div>
@@ -4263,8 +4306,8 @@ function TagCostingCalculator() {
                 <h2>Cost table</h2>
                 {hasCalculated && calc && layoutCosts.length > 0 ? (<>
                   <CostTable costs={layoutCosts} candidates={layoutCandidates} selected={safeAltIdx} onPick={handleSelectAltCandidate}
-                    sheetL={pvSheetL} sheetW={pvSheetW} sheetRate={setJob ? setJob.paper.rate : sheetRate} printMethod={printMethod} colors={colors} lamination={lamination} repeatDie={repeatDie}
-                    foil={foil} emboss={emboss} marginPct={marginPct} marginMode={marginMode} />
+                    sheetL={pvSheetL} sheetW={pvSheetW} sheetRate={setJob ? setJob.paper.rate : sheetRate} printMethod={printMethod} colors={colors} lamination={setJob ? setJob.result.params.lamination : lamination} repeatDie={repeatDie}
+                    foil={foil} emboss={emboss} marginPct={marginPct} marginMode={marginMode} transportOnOtherJob={!!setJob && setJobIdx > 0} />
                   <div>
                     {calc.isMultiTag && calc.itemizedTags && (
                       <div className="tc-combo-summary-card">

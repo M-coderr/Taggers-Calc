@@ -866,6 +866,10 @@ function generateAllLayouts(sheetL, sheetW, tagL, tagW, overlapIn, marginIn, ord
     });
   }
 
+  // The owner asked for an exact number of pieces a sheet: keep only those layouts.
+  var onlyPieces = (arguments[9] && Number(arguments[9].onlyPiecesPerSheet)) || 0;
+  if (onlyPieces > 0) candidates = candidates.filter(function(c) { return c.totalPieces === onlyPieces; });
+
   var deduped = [];
   var dedupSeen = {};
   for (var i = 0; i < candidates.length; i++) {
