@@ -1784,6 +1784,12 @@ html, body {
 .db-price-row { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 2px 12px; }
 .db-price-total { font-size: 30px; line-height: 1.05; font-weight: 700; font-variant-numeric: tabular-nums; }
 .db-price-per { font-size: 16px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.db-piece-costs { width: 100%; border-collapse: collapse; font-size: 14px; font-variant-numeric: tabular-nums; }
+.db-piece-costs th, .db-piece-costs td { padding: 3px 0; text-align: right; color: inherit; }
+.db-piece-costs th:first-child { text-align: left; }
+.db-piece-costs thead th { font-weight: 400; }
+.db-piece-costs tbody tr { border-top: 1px solid rgba(10, 34, 68, 0.3); }
+.db-piece-costs tbody th, .db-piece-costs td { font-weight: 600; }
 .db-price-btns { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .db-price button {
   min-height: 46px; padding: 0 12px; border: 2px solid var(--db-ground); background: transparent; color: var(--db-ground);

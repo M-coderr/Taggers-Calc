@@ -189,6 +189,22 @@ function costOrderSet(pieces, papers, base, geo) {
   return { jobs: jobs, total: total, perSet: qty > 0 ? total / qty : 0, qty: qty, errors: errors };
 }
 
+// Cost and price of one tag of each piece, in the order's sequence: [{ name, qty, cost, price }].
+// A shared die's cost is split by the area each piece takes on it. Divided by the tags
+// ordered (not the spares made), so with equal quantities the prices add up to the set price.
+function orderSetPieceCosts(res) {
+  var out = [];
+  ((res && res.jobs) || []).forEach(function(j) {
+    var cost = j.result.cost;
+    j.pieces.forEach(function(p, i) {
+      var qty = p.qty > 0 ? p.qty : res.qty;
+      var it = j.kind === "combo" ? (cost.itemizedTags || []).find(function(t) { return t.tagIndex === i; }) : { allocatedCost: cost.subtotal, allocatedPrice: cost.sellingPrice };
+      if (it && qty > 0) out.push({ index: p.index, name: p.name, qty: qty, cost: it.allocatedCost / qty, price: it.allocatedPrice / qty });
+    });
+  });
+  return out.sort(function(a, b) { return a.index - b.index; });
+}
+
 // The tag's box in the picture with thin parts at its ends (a string) cut off.
 function withoutString(tag) {
   var m = tag.mask, w = tag.mw, h = tag.mh, rows = [], cols = [], i, x, y;

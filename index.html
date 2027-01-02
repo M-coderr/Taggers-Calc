@@ -9,7 +9,7 @@
 <link rel="manifest" href="lib/app/manifest.json" />
 <link rel="icon" href="lib/app/icon-192.png" />
 <link rel="apple-touch-icon" href="lib/app/icon-180.png" />
-<link rel="stylesheet" href="styles.css?v=2.9.10" />
+<link rel="stylesheet" href="styles.css?v=2.9.11" />
 <script>
 // Chrome offers installing before the app has loaded, so keep the offer for the Install button.
 window.addEventListener("beforeinstallprompt", function(e) {
@@ -45,15 +45,15 @@ window.addEventListener("beforeinstallprompt", function(e) {
 
 <script src="engine/optimizer.js?v=2.4.0"></script>
 <script src="engine/productionAnalyzer.js?v=2.4.0"></script>
-<script src="engine/layoutOptimizer.js?v=2.9.10"></script>
+<script src="engine/layoutOptimizer.js?v=2.9.11"></script>
 
 <script src="engine/wasteEngine.js?v=2.4.0"></script>
 <script src="engine/costingEngine.js?v=2.5.0"></script>
-<script src="engine/multiTagEngine.js?v=2.9.10"></script>
-<script src="engine/tagShape.js?v=2.9.10"></script>
-<script src="engine/sizeReader.js?v=2.9.10"></script>
-<script src="engine/layoutPdf.js?v=2.9.10"></script>
-<script src="engine/orderSet.js?v=2.9.10"></script>
+<script src="engine/multiTagEngine.js?v=2.9.11"></script>
+<script src="engine/tagShape.js?v=2.9.11"></script>
+<script src="engine/sizeReader.js?v=2.9.11"></script>
+<script src="engine/layoutPdf.js?v=2.9.11"></script>
+<script src="engine/orderSet.js?v=2.9.11"></script>
 <script src="engine/layoutRegressionTests.js?v=2.4.0"></script>
 
 <script type="text/babel" data-presets="react">
@@ -4276,10 +4276,16 @@ function TagCostingCalculator() {
                       <span className="db-price-per">{inr(setResult.perSet)} per set</span>
                     </div>
                     <div>{num(setResult.qty, 0) + " sets of " + orderPieces.length + (orderPieces.length === 1 ? " piece, " : " pieces, ") + setResult.jobs.length + " job" + (setResult.jobs.length === 1 ? "" : "s")}{isOwner ? ", " + num(setResult.jobs.reduce(function(a, j) { return a + (j.result.cost.sheetsNeeded || 0); }, 0), 0) + " sheets" : ""}</div>
-                    <div className="db-price-btns">
+                    {isOwner && <table className="db-piece-costs">
+                      <thead><tr><th scope="col">Per tag</th><th scope="col">Your cost</th><th scope="col">Price</th></tr></thead>
+                      <tbody>{orderSetPieceCosts(setResult).map(function(p) {
+                        return <tr key={p.index}><th scope="row">{p.name}</th><td>{inr(p.cost)}</td><td>{inr(p.price)}</td></tr>;
+                      })}</tbody>
+                    </table>}
+                    {!isOwner && <div className="db-price-btns">
                       <button type="button" className="db-solid" onClick={handleShareWhatsApp}><Share2 size={16} /> WhatsApp</button>
                       <button type="button" onClick={handleExportSetPdf}><Printer size={16} /> PDF</button>
-                    </div>
+                    </div>}
                   </>) : jobMode === "set" && hasCalculated ? (<>
                     <div>{setResult && setResult.errors.length ? setResult.errors.join(". ") + "." : "This set could not be priced. Check the piece sizes and papers."}</div>
                     <button type="button" className="db-solid" onClick={handleCalculateQuote} disabled><Calculator size={16} /> Calculate price</button>
